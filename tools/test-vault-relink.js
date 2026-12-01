@@ -11,7 +11,7 @@ global.fetch=async(url)=>{
   return {ok:false,status:404,clone(){return this},json:async()=>({})}};
 global.Headers=class{constructor(){this.h={}}set(k,v){this.h[k]=v}};
 require('../vault.js');const V=window.PosVault,E=V._.entry;
-const row=(id,name,sum,st)=>{const r=new Array(26).fill('');r[0]=id;r[1]=name;r[8]='bill';r[15]=sum;r[23]=st||'reviewed';return r};
+const row=(id,name,sum,st)=>{const r=new Array(26).fill('');r[0]=id;r[2]='https://drive.google.com/file/d/'+id+'/view';r[1]=name;r[8]='bill';r[15]=sum;r[23]=st||'reviewed';return r};
 const st={ai:[E(row('k','bill.pdf','short'),'ai'),E(row('c1','bill (1).pdf','a much longer summary of the bill'),'ai'),E(row('g','gone.pdf','binned by hand'),'ai'),E(row('z','other.pdf','fine'),'ai')],
   auto:[E(row('c2','bill.pdf','','duplicate'),'rules')],arch:{},moved:{c1:'k',c2:'k'},gone:{g:1}};
 let m=V._.build(st);

@@ -31,7 +31,7 @@
           src "ai" (Gemini) | "rules" (Pranju OS) | "manual" (you) · c confidence · m modified · p folder */
 (function(){
 "use strict";
-var DB="pos-vault",ST="kv",KEY="data5",CK="pos-vault-checked",DEF="https://total-recall-ticktick.pranjuchakrapani90.workers.dev";
+var DB="pos-vault",ST="kv",KEY="data6",CK="pos-vault-checked",DEF="https://total-recall-ticktick.pranjuchakrapani90.workers.dev";
 var API="https://www.googleapis.com/drive/v3",SH="https://sheets.googleapis.com/v4/spreadsheets/";
 var SHEET_NAME="Gemini Vault Index",T_AI="Index",T_AUTO="Auto index",T_QUEUE="Needs review";
 var AUTO_NAME="Pranju OS Auto Index",ARCH_PREFIX="Gemini Vault Index – Archive",T_MOVED="Moved copies";
@@ -142,12 +142,43 @@ function alike(w){var out=[];ALIKE.forEach(function(g){if(g.indexOf(w)>=0)g.forE
   if(w.length>3&&/s$/.test(w))out.push(w.slice(0,-1));return out}
 /* ---------- rows -> entries ---------- */
 var LBL=[[9,"consumer nos"],[10,"memo nos"],[11,"receipt / bill nos"],[12,"names"],[13,"places"],[14,"amounts"],[19,"unclear"],[20,"discrepancies"],[21,"note"]];
+/* 1 Dec 2026: about 500 of Gemini's older rows (archive vol 01) were written in other column orders, so the
+   view_url column held "application/pdf" or "pdf" and tapping the card opened a 404 page. A row is read by its
+   columns only when it is in the standard order; any other row is read by what its cells look like. The link is
+   always built from the file id, never taken from the sheet. */
+var EMPTY=/^(none|null|n\/a|na|nil|-|undefined|none \(reconciled\))$/i;
+function clean(v){v=String(v==null?"":v).trim();return EMPTY.test(v)?"":v}
+var ISO=/^\d{4}-\d\d-\d\dT\d\d:\d\d/,DRIVEID=/^[A-Za-z0-9_-]{25,}$/,STAT=/^(reviewed|verified|duplicate|needs_review|needs review|skipped|manual|auto)$/i;
+var FT=/^(pdf|sheet|doc|docx|xlsx|xls|csv|spreadsheet|document|word|excel|image|slides|pptx?)$/i;
+function standard(r){var m=String(r[5]||"").trim();return /^https?:/i.test(String(r[2]||""))&&(!m||ISO.test(m))}
+function loose(r,src){
+  var id=String(r[0]||"").trim(),c=r.map(clean),m="",ft="",st="",dup="",d="other",texts=[],sum="";
+  for(var i=2;i<c.length;i++){var v=c[i];if(!v)continue;
+    if(!m&&ISO.test(v)){m=v;continue}
+    if(!ft&&(FT.test(v)||/^(application|image|text)\//i.test(v))){ft=/\//.test(v)?kind(v,c[1]).replace(/s$/,"").toLowerCase():v.toLowerCase();continue}
+    if(STAT.test(v)){st=v.toLowerCase().replace(" ","_");continue}
+    if(DRIVEID.test(v)&&v!==id){dup=v;continue}
+    if(/^https?:/i.test(v)||/^[\d.]+$/.test(v)||/^\d{4}-\d\d-\d\d$/.test(v)||v===c[1])continue;
+    if(v.length>sum.length&&v.length>40)sum=v;
+    texts.push(v)}
+  if(st==="verified")st="reviewed";
+  var all=texts.join(" · ");
+  /* a row that says it is a copy of another file, and names that file, is a duplicate row */
+  if(!dup){var mm=all.match(/(?:primary|duplicate of|copy of|tracked under)[^A-Za-z0-9]*(?:record\s+)?(?:tracked\s+under\s+)?([A-Za-z0-9_-]{25,})/i);if(mm&&mm[1]!==id)dup=mm[1]}
+  if(dup&&/duplicate/i.test(all))st="duplicate";
+  if(!st)st="reviewed";
+  ["invoice","receipt","estimate","sld","petition","complaint","office order","circular","certificate","agreement","form","reference"].some(function(t){
+    if(new RegExp("\\b"+t+"\\b","i").test(all)){d=t;return true}});
+  var x=[sum].concat(texts.filter(function(t){return t!==sum})).join(" · ");if(x.length>2600)x=x.slice(0,2600)+"…";
+  return {id:id,s:sum.slice(0,700),k:topicOf(c[1]+" "+c[1]+" "+x,d,all),t:c[1]||id,u:view(id),p:"",ft:ft,m:m,d:d,x:x,c:"",st:st,dup:dup,why:"",src:src==="ai"?"ai":"rules"}}
 function entry(r,src){
   var id=String(r[0]||"").trim();if(!id||id==="file_id")return null;
+  if(!standard(r)){if(!DRIVEID.test(id))return null;return loose(r,src)}
+  r=r.map(clean);
   var st=String(r[23]||"").trim().toLowerCase(),x=[];if(r[15])x.push(String(r[15]));
   LBL.forEach(function(l){if(l[0]===19&&st==="needs_review")return;if(r[l[0]])x.push(l[1]+": "+r[l[0]])});
   var s=x.join(" · ");if(s.length>2600)s=s.slice(0,2600)+"…";
-  return {id:id,s:String(r[15]||"").slice(0,700),k:topicOf(String(r[1]||"")+" "+String(r[1]||"")+" "+s+" "+String(r[8]||""),r[8],String(r[10]||"")),t:String(r[1]||id),u:String(r[2]||"https://drive.google.com/file/d/"+encodeURIComponent(id)+"/view"),p:String(r[3]||""),ft:String(r[4]||""),m:String(r[5]||""),
+  return {id:id,s:String(r[15]||"").slice(0,700),k:topicOf(String(r[1]||"")+" "+String(r[1]||"")+" "+s+" "+String(r[8]||""),r[8],String(r[10]||"")),t:String(r[1]||id),u:view(id),p:String(r[3]||""),ft:String(r[4]||""),m:String(r[5]||""),
     d:String(r[8]||"other").trim().toLowerCase()||"other",x:s,c:String(r[17]||""),st:st,dup:String(r[24]||""),why:String(r[19]||""),src:src==="ai"?"ai":(st==="manual"?"manual":"rules")}}
 /* how much a row says about its file: a real record beats "waiting for review", which beats "skipped", which
    beats "exact copy of another file". A weaker row never replaces a stronger one for the same file (this matters
@@ -184,7 +215,7 @@ function resolver(st){var mv=st.moved||{},gone=st.gone||{},memo={};
     for(var i=0;i<6&&mv[to];i++)to=mv[to];
     return memo[id]=gone[to]?null:to}}
 function relinker(st,tally){var res=resolver(st);
-  return function(list){var out=[];list.forEach(function(e){var to=res(e.id);
+  return function(list){var out=[];list.forEach(function(e){if(!e)return;var to=res(e.id);
     if(to===null){tally.gone[e.id]=1;return}
     if(to!==e.id){tally.moved[e.id]=1;e=Object.assign({},e,{from:e.id,id:to,u:view(to)})}
     out.push(e)});return out}}
