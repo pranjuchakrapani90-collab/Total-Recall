@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><script src="pos-guard.js"></script><script src="drive.js?v=20261102t"></script><script src="vault.js?v=20261201b"></script><script src="vault-rules.js?v=20261113a"></script><script src="vault-scan.js?v=20261122a"></script><script src="vault-dupes.js?v=20261201a"></script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1c1b19">
+<html lang="en"><head><meta charset="utf-8"><script src="pos-guard.js"></script><script src="drive.js?v=20261102t"></script><script src="vault.js?v=20261201c"></script><script src="vault-rules.js?v=20261113a"></script><script src="vault-scan.js?v=20261122a"></script><script src="vault-dupes.js?v=20261201a"></script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1c1b19">
 <title>Vault · Pranju OS</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="tr-theme.css?v=20261020">
@@ -56,6 +56,17 @@ mark{background:var(--tr-acc-soft);color:inherit;border-radius:3px}
 .nums{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0 2px}.nums div{background:var(--tr-soft);border-radius:10px;padding:7px 4px;text-align:center}.nums b{display:block;font-size:16px}.nums span{font-size:11px;color:var(--tr-muted)}
 .why{font-size:13px;color:#9a3412;margin-top:6px}
 .form{margin-top:10px;display:grid;gap:8px}
+/* answer card: figures read out of the matching records (1 Dec 2026) */
+.ans{border:1px solid var(--tr-acc);border-radius:14px;background:var(--tr-paper);padding:12px 14px 6px;margin:0 0 14px}
+.ans-h{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--tr-muted)}
+.ans-w{font-size:13px;color:#9a3412;margin:6px 0 2px}
+a.fig{display:block;text-decoration:none;color:var(--tr-ink);padding:10px 0;border-bottom:1px solid var(--tr-line)}
+a.fig:last-of-type{border-bottom:0}
+.fig b{font-size:19px}.fig .lat{font:700 11px system-ui,sans-serif;background:var(--tr-acc);color:#fff;border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:3px}
+.fig .sn{font-size:13.5px;line-height:1.45;margin-top:3px;word-break:break-word}
+.fig .src{font-size:12px;color:var(--tr-muted);margin-top:4px;word-break:break-word}
+.ans-f{font-size:11.5px;color:var(--tr-muted);padding:6px 0 4px}
+.fix{font-size:13px;margin:0 0 10px;color:var(--tr-muted)}.fix b{color:var(--tr-ink)}
 </style></head><body>
 <header><div class="hin"><a class="backlink" href="./#f-db">← Database</a><h1>Vault</h1>
 <input id="q" type="search" placeholder="Search by name, number, place or subject" autocomplete="off" enterkeyhint="search"></div></header>
@@ -86,7 +97,7 @@ function mark(s,w){s=esc(s);(w||[]).forEach(function(x){if(x.length<2)return;s=s
 function when(iso){if(!iso)return "";var d=new Date(iso);return isNaN(d)?String(iso):d.toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}
 function day(iso){if(!iso)return "";var d=new Date(iso);return isNaN(d)?"":d.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})}
 function num(n){return Number(n||0).toLocaleString("en-IN")}
-function setData(d){data=d}
+function setData(d){data=d;if(d&&PosVault.warm)PosVault.warm()}
 function status(){if(!data){$("st").textContent="Not downloaded yet";return}var m=data.meta;
   $("st").textContent=num(m.count)+" document"+(m.count===1?"":"s")+" · "+num(m.ai)+" by Gemini, "+num(m.rules+m.manual)+" by rules"+(m.archives?" · "+num(m.archives)+" archive"+(m.archives===1?"":"s")+" read":"")+(m.relinked?" · "+num(m.relinked)+" links moved to the kept copy":"")+(m.binned?" · "+num(m.binned)+" left out (file in the bin)":"")+" · sheet changed "+when(m.modified);
   $("manageSum").textContent="Manage the vault"+(m.queue?" · "+num(m.queue)+" need review":"");$("revSum").textContent="Needs review ("+num(m.queue)+")";renderQueue()}
@@ -95,13 +106,15 @@ function card(e,w){var o=open[e.id],sum=e.s||e.x||"";
     (sum?'<a class="sum'+(o?" all":"")+'" href="'+esc(e.u)+'" target="_blank" rel="noopener">'+mark(o?(e.x||sum).split(" · ").join("\n"):sum,w)+'</a>':'')+
     '<div class="meta"><span>'+esc(e.k||"")+(e.ft?" · "+esc(String(e.ft).toUpperCase()):"")+(e.m?" · "+esc(day(e.m)):"")+(o?" · "+BY[e.src]+(e.p?" · "+esc(e.p):""):"")+'</span><button type="button" data-o="'+esc(e.id)+'">'+(o?"Less":"Details")+'</button></div></div>'}
 function home(){var m=data.meta,t=m.topics||{},ks=Object.keys(t).sort(function(a,b){return (a==="Other")-(b==="Other")||t[b]-t[a]});
-  return '<p class="lead muted">'+num(m.count)+' documents indexed. Search above, or pick a topic.</p><div class="topics">'+ks.map(function(k){
+  return '<p class="lead muted">'+num(m.count)+' documents indexed. Search above, or pick a topic. Ask for a figure — “25 kVA repair rate”, “pole grouting cost” — and the amounts come up first.</p><div class="topics">'+ks.map(function(k){
     return '<button type="button" data-t="'+esc(k)+'">'+esc(k)+'<span>'+num(t[k])+'</span></button>'}).join("")+'</div>'}
 function render(){if(!data){$("view").innerHTML="";return}
   var q=$("q").value.trim();
   if(!q&&!topic){$("view").innerHTML=home();return}
   var r=PosVault.find(q,{topic:topic,max:shown}),w=r.words,h="";
   if(topic)h+='<div class="crumb"><button type="button" id="back">← Topics</button><span>'+esc(topic)+'</span></div>';
+  if(q&&r.fixed&&r.fixed.length)h+='<p class="fix">Showing results for '+r.fixed.map(function(f){return '<b>'+esc(f[1])+'</b>'}).join(", ")+' — nothing in the vault is spelt “'+r.fixed.map(function(f){return esc(f[0])}).join("”, “")+'”.</p>';
+  if(q)h+=answer(PosVault.figures(q,{topic:topic}));
   var tot=q?r.nExact:(data.meta.topics[topic]||0);
   if(!q)h+='<p class="lead muted">'+num(tot)+' documents, newest first. Tap one to open it, or type above to search inside this topic.</p>';
   h+=r.exact.map(function(e){return card(e,w)}).join("");
@@ -111,6 +124,15 @@ function render(){if(!data){$("view").innerHTML="";return}
   if(q)h+='<div id="drv"></div>';
   $("view").innerHTML=h;
   if(q){clearTimeout(dtimer);var seq=++dseq;dtimer=setTimeout(function(){drive(q,r,seq)},650)}}
+/* the figures card: only when you asked for a rate/cost/amount and the records hold one next to your words */
+function answer(f){if(!f)return "";
+  return '<div class="ans"><div class="ans-h">Figures for “'+esc($("q").value.trim())+'”</div>'+
+    (f.conflict?'<div class="ans-w">Documents give different figures. Newest first — check the memo.</div>':'')+
+    f.items.map(function(i,n){var e=i.e;
+      return '<a class="fig" href="'+esc(e.u)+'" target="_blank" rel="noopener"><b>'+esc(i.amt)+'</b>'+(n===0&&f.conflict?'<span class="lat">Latest</span>':'')+
+        '<div class="sn">'+mark(i.snip,$("q").value.trim().split(/\s+/))+'</div>'+
+        '<div class="src">'+(i.memo?esc(i.memo)+' · ':'')+(i.date?(i.dated?"dated ":"file ")+esc(day(i.date)):"")+' · '+esc(e.t)+' ↗</div></a>'}).join("")+
+    '<div class="ans-f">Read from the summaries by rules, no AI'+(f.total>f.items.length?' · '+num(f.total-f.items.length)+' more in the results below':'')+'. Open the file before using a figure.</div></div>'}
 /* files anywhere in Drive that Google's own search matches and that are not already shown above */
 async function drive(q,r,seq){var skip={};r.exact.concat(r.related).forEach(function(e){skip[e.id]=1});
   try{var fs=await PosVault.driveSearch(q,skip);if(seq!==dseq||!$("drv"))return;

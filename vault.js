@@ -131,15 +131,21 @@ function topicOf(text,dtype,memos){
   add(BYTYPE[String(dtype||"").trim().toLowerCase()],1.5);
   var best="Other",top=0;Object.keys(sc).forEach(function(k){if(sc[k]>top){top=sc[k];best=k}});
   return best}
-/* words that mean nearly the same thing in APDCL paperwork: a search for one also offers the others as "related" */
-var ALIKE=[["dtr","transformer"],["ptr","power transformer"],["theft","hooking","pilferage","unauthorised","section 135","section 126"],["accident","electrocution","electrocuted","fatal"],
- ["fir","police"],["bill","invoice","billing"],["receipt","payment"],["estimate","boq","cost abstract"],["non-comm","non comm","non com","non communicating","not working meter"],
+/* words that mean nearly the same thing in APDCL paperwork: a search for one also offers the others as "related".
+   1 Dec 2026: list widened (LA, VCB, CT/PT, GSS/DSS, SoR, officer titles, Assamese "ejahar"…). A member with a space
+   ("lightning arrester") is matched as a phrase when you type it, so "lightning arrester" also finds "LA". */
+var ALIKE=[["dtr","transformer","distribution transformer"],["ptr","power transformer"],["theft","hooking","pilferage","unauthorised","section 135","section 126"],["accident","electrocution","electrocuted","fatal"],
+ ["fir","police","ejahar"],["bill","invoice","billing"],["receipt","payment"],["estimate","boq","cost abstract"],["non-comm","non comm","non com","non communicating","not working meter"],
  ["feeder","line"],["substation","sub-station","33/11"],["pole","psc"],["shutdown","ptw","permit to work","outage","interruption"],["complaint","grievance","petition"],
- ["connection","nsc","load extension"],["solar","rooftop"],["arrear","outstanding","dues","defaulter"],["disconnection","tdc","disconnected"],["railway","rail crossing","track crossing"],
+ ["connection","nsc","new service connection","load extension"],["solar","rooftop"],["arrear","outstanding","dues","defaulter"],["disconnection","tdc","disconnected"],["reconnection","rc"],["railway","rail crossing","track crossing"],
  ["tree","jungle"],["storm","damage","restoration"],["transfer","posting","office order"],["retirement","superannuation"],["sld","single line diagram"],["ab cable","abc","rdss"],
- ["indexing","gis"],["energy audit","jmr","at&c"],["smart meter","prepaid","postpaid"],["letter","memo"]];
-function alike(w){var out=[];ALIKE.forEach(function(g){if(g.indexOf(w)>=0)g.forEach(function(x){if(x!==w&&out.indexOf(x)<0)out.push(x)})});
-  if(w.length>3&&/s$/.test(w))out.push(w.slice(0,-1));return out}
+ ["indexing","gis"],["energy audit","jmr","at&c"],["smart meter","prepaid","postpaid"],["letter","memo"],
+ ["la","lightning arrester","lightning arrestor","surge arrester"],["vcb","breaker","circuit breaker"],["ct","current transformer"],["pt","potential transformer"],
+ ["gss","grid substation","grid sub-station"],["dss","distribution substation"],["sor","schedule of rates"],["mf","multiplying factor"],["ht","high tension"],["lt","low tension"],
+ ["agm","assistant general manager"],["cgm","chief general manager"],["dgm","deputy general manager"],["sde","sub divisional engineer","sub-divisional engineer"],
+ ["noc","no objection"],["repair","repairing","rewinding"],["earthing","earth pit","grounding"],["mvcc","covered conductor"],["meter","metre"],["imprest","advance"],["conductor","acsr","aaac"]];
+function alike(w){var out=[];ALIKE.forEach(function(g){var n=g.map(nq);if(n.indexOf(w)>=0)n.forEach(function(x){if(x!==w&&out.indexOf(x)<0)out.push(x)})});
+  if(w.length>3&&/s$/.test(w)&&!/\d/.test(w))out.push(w.slice(0,-1));return out}
 /* ---------- rows -> entries ---------- */
 var LBL=[[9,"consumer nos"],[10,"memo nos"],[11,"receipt / bill nos"],[12,"names"],[13,"places"],[14,"amounts"],[19,"unclear"],[20,"discrepancies"],[21,"note"]];
 /* 1 Dec 2026: about 500 of Gemini's older rows (archive vol 01) were written in other column orders, so the
@@ -351,41 +357,133 @@ async function coverage(progress){var cur=await load();if(!cur)throw new Error("
 
 function label(k){k=String(k||"").replace(/[_-]+/g," ").trim();return k?k.charAt(0).toUpperCase()+k.slice(1):"Other"}
 function norm(s){return String(s||"").toLowerCase()}
-function search(q,max){
-  var words=norm(q).split(/\s+/).filter(Boolean);if(!words.length||!mem)return [];
-  var res=[];
-  mem.entries.forEach(function(e){
-    var t=norm(e.t),all=t+" "+norm(e.x)+" "+e.d;
-    for(var i=0,score=0;i<words.length;i++){var w=words[i];if(all.indexOf(w)<0)return;score+=t.indexOf(w)>=0?5:1}
-    res.push(Object.assign({score:score},e))});
+/* ---------- search (1 Dec 2026: smarter matching) ----------
+   Text and what you type are put in the same shape first: lower case, "25 kVA" / "25-kva" / "25kva" all become
+   "25kva", "₹20,650" becomes "rs 20650", slashes and dashes become spaces (memo SDE/SESD/T-9/2026/3504 can be found
+   by 3504). Words of 1–2 letters must be a whole word (LA, CT, DC), 3 letters the start of a word (dtr → DTRs),
+   longer ones anywhere. A word found nowhere in the vault is matched to the closest spelling that is there
+   (Bilashipara → bilasipara, Hazarika → hajarika, a slip of one or two letters), and the page says so. */
+var UNIT=/(\d)\s*-?\s*(kwh|kva|kv|kw|mva|mw|mu|km|sq\.?\s?mm|mm|mtrs?)(?![a-z])/g;
+function nq(s){s=String(s==null?"":s).toLowerCase().replace(/₹/g," rs ").replace(/(\d),(?=\d)/g,"$1")
+  .replace(UNIT,function(m,d,u){return d+u.replace(/[^a-z]/g,"")});
+  return s.replace(/(\d)\.(?=\d)/g,"$1\u0001").replace(/\./g," ").replace(/\u0001/g,".").replace(/[^a-z0-9.&ঀ-৿ऀ-ॿ]+/g," ").replace(/\s+/g," ").trim()}
+var hays=new WeakMap();
+function hay(e){var h=hays.get(e);if(!h){h={t:" "+nq(e.t)+" ",s:" "+nq(e.s)+" ",a:" "+nq(e.t+" "+e.x+" "+e.d+" "+e.p)+" "};hays.set(e,h)}return h}
+function has(h,w){if(w.indexOf(" ")>=0||w.length>3)return h.indexOf(w)>=0;if(w.length<=2)return h.indexOf(" "+w+" ")>=0;return h.indexOf(" "+w)>=0}
+/* Assamese/Bengali names are spelt many ways in English: sh/s, ph/f, z/j, w/v, y/i, ee/i, oo/u, doubled letters */
+function skel(w){return w.replace(/([bcdgkpst])h/g,"$1").replace(/ph/g,"f").replace(/z/g,"j").replace(/w/g,"v").replace(/y/g,"i").replace(/ee|ii/g,"i").replace(/oo|uu/g,"u").replace(/(.)\1+/g,"$1")}
+function lev(a,b,cap){if(Math.abs(a.length-b.length)>cap)return cap+1;var p=[],i,j;for(j=0;j<=b.length;j++)p[j]=j;
+  for(i=1;i<=a.length;i++){var c=[i],lo=i;for(j=1;j<=b.length;j++){c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));if(c[j]<lo)lo=c[j]}if(lo>cap)return cap+1;p=c}
+  return p[b.length]}
+var vocab=null,vocabOf=null;
+function words(){if(vocab&&vocabOf===mem)return vocab;var f=new Map();
+  mem.entries.forEach(function(e){hay(e).a.split(" ").forEach(function(w){if(w.length>=4&&!/\d/.test(w))f.set(w,(f.get(w)||0)+1)})});
+  vocab=f;vocabOf=mem;return f}
+function known(w){var v=words(),hit=false;v.forEach(function(n,k){if(!hit&&k.indexOf(w)>=0)hit=true});return hit}
+function closest(w){var v=words(),sk=skel(w),cap=w.length>=8?2:1,out=[];
+  v.forEach(function(n,k){if(Math.abs(k.length-w.length)>2)return;var same=skel(k)===sk,d=same?0:lev(w,k,cap);if(same||d<=cap)out.push({k:k,d:same?0:d,n:n})});
+  out.sort(function(a,b){return a.d-b.d||b.n-a.n});return out.slice(0,3).map(function(x){return x.k})}
+/* what you typed -> [{w, alts, fix}] ; phrases from the list above are kept together */
+function terms(q){var s=" "+nq(q)+" ",out=[];
+  ALIKE.forEach(function(g){g.forEach(function(m){m=nq(m);if(m.indexOf(" ")<0)return;var at=s.indexOf(" "+m+" ");
+    if(at>=0){out.push({w:m,alts:alike(m),fix:null});s=s.slice(0,at)+" "+s.slice(at+m.length+1)}})});
+  s.split(" ").filter(Boolean).forEach(function(w){out.push({w:w,alts:alike(w),fix:null})});
+  if(mem)out.forEach(function(t){if(t.w.length>=4&&!/\d/.test(t.w)&&t.w.indexOf(" ")<0&&!known(t.w)){var c=closest(t.w);if(c.length)t.fix=c}});
+  return out}
+/* null when a word is missing; else {score, loose} */
+function match(e,ts){var h=hay(e),score=0,loose=false;
+  for(var i=0;i<ts.length;i++){var t=ts[i],w=t.w;
+    if(has(h.a,w)){score+=has(h.t,w)?6:has(h.s,w)?3:1;continue}
+    var j,hit=false;
+    if(t.fix)for(j=0;j<t.fix.length;j++)if(has(h.a,t.fix[j])){hit=true;score+=has(h.t,t.fix[j])?5:2;break}
+    if(hit)continue;
+    for(j=0;j<t.alts.length;j++)if(has(h.a,t.alts[j])){hit=true;break}
+    if(!hit)return null;loose=true;score+=1}
+  return {score:score,loose:loose}}
+/* builds the search text of every record in small bites after the page opens, so the first search is instant */
+var warming=null;
+function warm(){if(!mem||warming===mem)return;var m=warming=mem,list=m.entries,i=0;
+  (function step(){if(mem!==m)return;var end=Math.min(list.length,i+400);for(;i<end;i++)hay(list[i]);
+    if(i<list.length)setTimeout(step,0);else if(mem===m)words()})()}
+function search(q,max){var ts=terms(q);if(!ts.length||!mem)return [];var res=[];
+  mem.entries.forEach(function(e){var m=match(e,ts);if(m&&!m.loose)res.push(Object.assign({score:m.score},e))});
   res.sort(function(a,b){return b.score-a.score||(a.m<b.m?1:-1)});
   return res.slice(0,max||50)}
-/* search-first lookup. Returns {exact, related}: "exact" has every word you typed; "related" has, for at least one
-   word, only a word that means the same (DTR for transformer). opt.topic keeps to one topic. No words + a topic =
-   that topic's newest records. */
-function find(q,opt){opt=opt||{};var out={exact:[],related:[],words:[]};if(!mem)return out;
-  var words=norm(q).split(/\s+/).filter(Boolean),alt=words.map(alike),max=opt.max||40;out.words=words;
-  if(!words.length){if(!opt.topic)return out;
+/* search-first lookup. Returns {exact, related, words, fixed}: "exact" has every word you typed (or its corrected
+   spelling); "related" has, for at least one word, only a word that means the same (DTR for transformer).
+   fixed = [[typed, used]] for words that were matched to a spelling found in the vault. opt.topic keeps to one
+   topic. No words + a topic = that topic's newest records. */
+function find(q,opt){opt=opt||{};var out={exact:[],related:[],words:[],fixed:[]};if(!mem)return out;
+  var ts=terms(q),max=opt.max||40;
+  out.words=String(q||"").toLowerCase().split(/\s+/).filter(Boolean);
+  ts.forEach(function(t){if(t.fix){out.fixed.push([t.w,t.fix[0]]);t.fix.forEach(function(f){out.words.push(f)})}});
+  if(!ts.length){if(!opt.topic)return out;
     out.exact=mem.entries.filter(function(e){return e.k===opt.topic}).sort(function(a,b){return a.m<b.m?1:-1}).slice(0,max);return out}
-  mem.entries.forEach(function(e){if(opt.topic&&e.k!==opt.topic)return;
-    var t=norm(e.t),sm=norm(e.s),all=t+" "+norm(e.x)+" "+e.d+" "+norm(e.p),score=0,loose=false;
-    for(var i=0;i<words.length;i++){var w=words[i];
-      if(all.indexOf(w)>=0){score+=t.indexOf(w)>=0?6:sm.indexOf(w)>=0?3:1;continue}
-      var hit=false;for(var j=0;j<alt[i].length;j++)if(all.indexOf(alt[i][j])>=0){hit=true;break}
-      if(!hit)return;loose=true;score+=1}
-    (loose?out.related:out.exact).push({e:e,score:score})});
+  mem.entries.forEach(function(e){if(opt.topic&&e.k!==opt.topic)return;var m=match(e,ts);if(!m)return;
+    (m.loose?out.related:out.exact).push({e:e,score:m.score})});
+  /* a correction that found nothing is not worth mentioning */
+  if(!out.exact.length&&!out.related.length)out.fixed=[];
   var srt=function(a,b){return b.score-a.score||(a.e.m<b.e.m?1:-1)},pick=function(a){return a.sort(srt).slice(0,max).map(function(x){return x.e})};
   out.nExact=out.exact.length;out.nRelated=out.related.length;out.exact=pick(out.exact);out.related=pick(out.related);return out}
+
+/* ---------- answer cards: figures (1 Dec 2026) ----------
+   Ask for a rate, cost, charge or amount ("25 kVA repair rate", "pole grouting cost", "compounding charge") and the
+   vault reads the matching records for money figures sitting next to what you asked about, each with the memo
+   number and date found beside it and a link to the file. Newest first. When records give different figures, the
+   card says so and marks the newest; the memo is still the authority. Pure text reading on the phone, no AI. */
+var INTENT=/^(rate|rates|cost|costs|price|prices|amount|amounts|charge|charges|fee|fees|value|rs|inr|how|much|figure|figures|tariff)$/;
+var STOP=/^(of|for|the|a|an|per|what|is|are|in|to|and|at|on|by|with|me|show|give|tell|current|latest|new)$/;
+var UNITQ=/^\d+(?:\.\d+)?(kwh|kva|kv|kw|mva|mw|km|sqmm|mm)$/;
+var AMT=/(?:₹|\bRs\.?|\bINR)\s*([\d,]*\d(?:\.\d+)?)(\s*(?:lakhs?|lacs?|crores?|cr\b|L\b))?(?:\s*\/-)?(\s*(?:\/|per)\s*(?:km|kw|kva|unit|manday|man-day|day|consumer|meter|month|pole|set|metre|m)\b)?|\b(\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d{4,}(?:\.\d+)?)\s*\/-/gi;
+var DATE=/\b(?:dt\.?|dated|date[d:]?)\s*(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{2,4})/i;
+var MEMO=/\b[A-Z][A-Za-z()&.]*(?:\/[A-Za-z0-9()&.-]+(?: [A-Za-z0-9()&.-]+(?=\/))?){3,}/;
+function reOf(t){var parts=t.match(/\d+(?:\.\d+)?|[a-z&]+|[^\sa-z\d]+/g)||[t];
+  return new RegExp((/^[a-z\d]/.test(t)?"\\b":"")+parts.map(function(p){return p.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}).join("[\\s,.\\/-]*"),"gi")}
+function isoOf(m){if(!m)return "";var y=+m[3];if(y<100)y+=2000;var mo=+m[2],d=+m[1];if(mo<1||mo>12||d<1||d>31)return "";
+  return y+"-"+String(mo).padStart(2,"0")+"-"+String(d).padStart(2,"0")}
+function amountOf(m){if(m[4])return {val:parseFloat(m[4].replace(/,/g,"")),per:"",txt:"₹"+m[4]};
+  var v=parseFloat(m[1].replace(/,/g,"")),mul=m[2]?/cr/i.test(m[2])?1e7:1e5:1,per=m[3]?m[3].replace(/\s*(?:\/|per)\s*/i,"").toLowerCase():"";
+  return {val:v*mul,per:per,txt:"₹"+m[1]+(m[2]?" "+m[2].trim():"")+(per?"/"+per:"")}}
+function clip(text,a,b){var s=Math.max(0,a),e=Math.min(text.length,b),p=text.lastIndexOf(" · ",a);if(p>=s-40&&p>=0)s=p+3;
+  var n=text.indexOf(" · ",b);if(n>=0&&n<=e+40)e=n;return (s>0?"…":"")+text.slice(s,e).trim()+(e<text.length?"…":"")}
+function figures(q,opt){opt=opt||{};if(!mem)return null;
+  var all=terms(q);if(!all.length)return null;
+  var intent=all.some(function(t){return INTENT.test(t.w)||UNITQ.test(t.w)});if(!intent)return null;
+  var ts=all.filter(function(t){return !INTENT.test(t.w)&&!STOP.test(t.w)});if(!ts.length)return null;
+  var anchor=ts.filter(function(t){return /\d/.test(t.w)})[0]||ts.slice().sort(function(a,b){return b.w.length-a.w.length})[0];
+  var ares=[anchor.w].concat(anchor.fix||[],anchor.alts).map(reOf);
+  var cands=[];mem.entries.forEach(function(e){if(opt.topic&&e.k!==opt.topic)return;var m=match(e,ts);if(m)cands.push({e:e,score:m.score-(m.loose?2:0)})});
+  cands.sort(function(a,b){return b.score-a.score||(a.e.m<b.e.m?1:-1)});
+  var items=[],seen={};
+  cands.slice(0,150).forEach(function(c){var e=c.e,text=String(e.x||e.s||"");if(!text)return;var got=0;
+    ares.forEach(function(re){re.lastIndex=0;var am,k=0;
+      while(got<3&&k++<6&&(am=re.exec(text))){var aEnd=am.index+am[0].length,hit=null;
+        AMT.lastIndex=aEnd;var f=AMT.exec(text);
+        if(f&&f.index-aEnd<=90)hit=f;
+        else{var back=text.slice(Math.max(0,am.index-60),am.index),bm,last=null,r2=new RegExp(AMT.source,"gi");while((bm=r2.exec(back)))last=bm;
+          if(last){hit=last;hit.index+=Math.max(0,am.index-60)}}
+        if(!hit)continue;
+        var amt=amountOf(hit);if(!amt.val||amt.val<10)continue;
+        var near=text.slice(Math.max(0,hit.index-250),hit.index+250),dm=near.match(DATE)||text.match(DATE),iso=isoOf(dm);
+        var mm=near.replace(/memo nos: [^·]+/,"").match(MEMO),memo=mm?mm[0]:"";
+        if(!memo){var mf=text.match(/memo nos: ([^·]+)/);if(mf)memo=mf[1].split(/\s*[|,;]\s*/)[0].trim()}
+        var key=amt.val+"|"+amt.per,dk=memo?key+"|"+memo:e.id+"|"+key;if(seen[dk])continue;seen[dk]=1;got++;
+        items.push({amt:amt.txt,val:amt.val,per:amt.per,key:key,snip:clip(text,Math.min(am.index,hit.index)-50,Math.max(aEnd,hit.index+hit[0].length)+40),
+          date:iso||String(e.m||"").slice(0,10),dated:!!iso,memo:memo,e:e})}})});
+  if(!items.length)return null;
+  items.sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:0});
+  var keys={};items.forEach(function(i){keys[i.key]=1});
+  return {anchor:anchor.w,items:items.slice(0,opt.max||6),total:items.length,conflict:Object.keys(keys).length>1}}
 /* every file in Drive, reviewed or not, photos included: Google's own index of names and of the text inside files */
 async function driveSearch(q,skip){var words=String(q||"").split(/\s+/).filter(function(w){return w.length>=2}).slice(0,6);if(!words.length)return [];
   var qs="trashed=false and 'me' in owners and mimeType!='application/vnd.google-apps.folder' and "+words.map(function(w){return "fullText contains '"+w.replace(/\\/g,"\\\\").replace(/'/g,"\\'")+"'"}).join(" and ");
   var d=await gjson(API+"/files?spaces=drive&pageSize=40&fields="+encodeURIComponent("files(id,name,mimeType,modifiedTime,appProperties)")+"&q="+encodeURIComponent(qs),null,"Drive search");
   skip=skip||{};return (d.files||[]).filter(function(f){return !skip[f.id]&&!f.appProperties&&!junkName(f.name)&&!isOwnSheet(f.name)&&!OWN.test(f.name)}).slice(0,20)
     .map(function(f){return {id:f.id,t:f.name,u:"https://drive.google.com/file/d/"+encodeURIComponent(f.id)+"/view",m:f.modifiedTime||"",kind:kind(f.mimeType,f.name)}})}
-window.PosVault={unmove:unmove,find:find,driveSearch:driveSearch,topicOf:topicOf,coverage:coverage,checkedAt:checkedAt,load:load,ensure:ensure,search:search,domainLabel:label,manual:manual,absorb:absorb,save:save,listDrive:listDrive,kind:kind,
+window.PosVault={unmove:unmove,find:find,figures:figures,warm:warm,driveSearch:driveSearch,topicOf:topicOf,coverage:coverage,checkedAt:checkedAt,load:load,ensure:ensure,search:search,domainLabel:label,manual:manual,absorb:absorb,save:save,listDrive:listDrive,kind:kind,
   names:{sheet:SHEET_NAME,ai:T_AI,auto:T_AUTO,queue:T_QUEUE,autoSheet:AUTO_NAME},
   /* {file id: status} for every Gemini row, sheet and archives (vault-scan.js uses it so archived files count as done) */
   aiStatus:function(){var o={};if(mem&&mem.raw)allAi(mem.raw).forEach(function(e){o[e.id]=e.st||"reviewed"});return o},
   g:{token:token,gfetch:gfetch,gjson:gjson,fail:fail,findSheet:findSheet,findAuto:findAuto,values:values,tabs:tabs,a1:a1,sleep:sleep,API:API,SH:SH},
-  _:{entry:entry,merge:merge,build:build,scanBin:scanBin}};
+  _:{entry:entry,merge:merge,build:build,scanBin:scanBin,nq:nq,skel:skel,use:function(st){mem=build(st);return mem}}};
 })();
