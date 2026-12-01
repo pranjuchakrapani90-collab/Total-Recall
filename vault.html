@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><script src="pos-guard.js"></script><script src="drive.js?v=20261102t"></script><script src="vault.js?v=20261126a"></script><script src="vault-rules.js?v=20261113a"></script><script src="vault-scan.js?v=20261122a"></script><script src="vault-dupes.js?v=20261115a"></script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1c1b19">
+<html lang="en"><head><meta charset="utf-8"><script src="pos-guard.js"></script><script src="drive.js?v=20261102t"></script><script src="vault.js?v=20261201a"></script><script src="vault-rules.js?v=20261113a"></script><script src="vault-scan.js?v=20261122a"></script><script src="vault-dupes.js?v=20261201a"></script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1c1b19">
 <title>Vault · Pranju OS</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="tr-theme.css?v=20261020">
@@ -35,6 +35,9 @@ input,select,textarea{font:inherit;width:100%;padding:11px 13px;border:1px solid
 .it h3 a{color:inherit;text-decoration:none}
 .sum{font-size:14px;margin-top:5px;line-height:1.5;word-break:break-word;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .sum.all{display:block;white-space:pre-wrap}
+a.sum{color:inherit;text-decoration:none}
+.it h3 a::after{content:" ↗";font-size:12px;color:var(--tr-muted);font-weight:500}
+.more{display:block;width:100%;margin:4px 0 8px}
 .meta{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--tr-muted);margin-top:8px}
 .meta button{border:0;background:none;color:var(--tr-muted);font:600 12px system-ui,sans-serif;padding:0;cursor:pointer;flex:none}
 .plain{display:flex;justify-content:space-between;gap:10px;padding:10px 2px;border-bottom:1px solid var(--tr-line);font-size:14px;text-decoration:none;color:var(--tr-ink);word-break:break-word}
@@ -61,6 +64,7 @@ mark{background:var(--tr-acc-soft);color:inherit;border-radius:3px}
 <div id="view"></div>
 <details id="manage"><summary id="manageSum">Manage the vault</summary>
   <div class="row" style="justify-content:space-between;margin:12px 0"><span id="st" class="muted" style="font-size:13px">Loading…</span><button class="btn" id="refresh" type="button">Check for newer</button></div>
+  <div class="row" style="margin:-4px 0 10px"><button class="lnk" type="button" id="full" style="border:0;background:none;color:var(--tr-muted);font:600 12px system-ui,sans-serif;padding:0;cursor:pointer">Read everything again, bin included</button></div>
   <details id="scanBox"><summary>Review my Drive by rules, no AI</summary><div id="scan" style="margin-top:10px">
     <div class="muted" style="font-size:13px">Reads the PDFs, Sheets and Docs that have no record yet. Exact copies are marked as duplicates without being opened. Anything the rules cannot read goes to “Needs review”.</div>
     <div class="row"><button class="btn" type="button" id="scanCount">Count what is left</button></div></div></details>
@@ -75,7 +79,7 @@ mark{background:var(--tr-acc-soft);color:inherit;border-radius:3px}
 <script>
 (function(){
 "use strict";
-var $=function(id){return document.getElementById(id)},data=null,topic="",open={},form="",timer=0,dtimer=0,lastPlan=null,dseq=0;
+var $=function(id){return document.getElementById(id)},data=null,topic="",open={},form="",timer=0,dtimer=0,lastPlan=null,dseq=0,PAGE=40,shown=PAGE;
 var BY={ai:"summary by Gemini",rules:"summary by rules",manual:"reviewed by hand"};
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function mark(s,w){s=esc(s);(w||[]).forEach(function(x){if(x.length<2)return;s=s.replace(new RegExp("("+esc(x).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")","ig"),"<mark>$1</mark>")});return s}
@@ -84,23 +88,24 @@ function day(iso){if(!iso)return "";var d=new Date(iso);return isNaN(d)?"":d.toL
 function num(n){return Number(n||0).toLocaleString("en-IN")}
 function setData(d){data=d}
 function status(){if(!data){$("st").textContent="Not downloaded yet";return}var m=data.meta;
-  $("st").textContent=num(m.count)+" document"+(m.count===1?"":"s")+" · "+num(m.ai)+" by Gemini, "+num(m.rules+m.manual)+" by rules"+(m.archives?" · "+num(m.archives)+" archive"+(m.archives===1?"":"s")+" read":"")+" · sheet changed "+when(m.modified);
+  $("st").textContent=num(m.count)+" document"+(m.count===1?"":"s")+" · "+num(m.ai)+" by Gemini, "+num(m.rules+m.manual)+" by rules"+(m.archives?" · "+num(m.archives)+" archive"+(m.archives===1?"":"s")+" read":"")+(m.relinked?" · "+num(m.relinked)+" links moved to the kept copy":"")+(m.binned?" · "+num(m.binned)+" left out (file in the bin)":"")+" · sheet changed "+when(m.modified);
   $("manageSum").textContent="Manage the vault"+(m.queue?" · "+num(m.queue)+" need review":"");$("revSum").textContent="Needs review ("+num(m.queue)+")";renderQueue()}
 function card(e,w){var o=open[e.id],sum=e.s||e.x||"";
   return '<div class="it"><h3><a href="'+esc(e.u)+'" target="_blank" rel="noopener">'+mark(e.t,w)+'</a></h3>'+
-    (sum?'<div class="sum'+(o?" all":"")+'">'+mark(o?(e.x||sum).split(" · ").join("\n"):sum,w)+'</div>':'')+
-    '<div class="meta"><span>'+esc(e.k||"")+(e.m?" · "+esc(day(e.m)):"")+(o?" · "+BY[e.src]:"")+'</span><button type="button" data-o="'+esc(e.id)+'">'+(o?"Less":"Details")+'</button></div></div>'}
+    (sum?'<a class="sum'+(o?" all":"")+'" href="'+esc(e.u)+'" target="_blank" rel="noopener">'+mark(o?(e.x||sum).split(" · ").join("\n"):sum,w)+'</a>':'')+
+    '<div class="meta"><span>'+esc(e.k||"")+(e.ft?" · "+esc(String(e.ft).toUpperCase()):"")+(e.m?" · "+esc(day(e.m)):"")+(o?" · "+BY[e.src]+(e.p?" · "+esc(e.p):""):"")+'</span><button type="button" data-o="'+esc(e.id)+'">'+(o?"Less":"Details")+'</button></div></div>'}
 function home(){var m=data.meta,t=m.topics||{},ks=Object.keys(t).sort(function(a,b){return (a==="Other")-(b==="Other")||t[b]-t[a]});
   return '<p class="lead muted">'+num(m.count)+' documents indexed. Search above, or pick a topic.</p><div class="topics">'+ks.map(function(k){
     return '<button type="button" data-t="'+esc(k)+'">'+esc(k)+'<span>'+num(t[k])+'</span></button>'}).join("")+'</div>'}
 function render(){if(!data){$("view").innerHTML="";return}
   var q=$("q").value.trim();
   if(!q&&!topic){$("view").innerHTML=home();return}
-  var r=PosVault.find(q,{topic:topic}),w=r.words,h="";
+  var r=PosVault.find(q,{topic:topic,max:shown}),w=r.words,h="";
   if(topic)h+='<div class="crumb"><button type="button" id="back">← Topics</button><span>'+esc(topic)+'</span></div>';
-  if(!q)h+='<p class="lead muted">Newest '+num(r.exact.length)+' of '+num(data.meta.topics[topic]||0)+'. Type above to search inside this topic.</p>';
+  var tot=q?r.nExact:(data.meta.topics[topic]||0);
+  if(!q)h+='<p class="lead muted">'+num(tot)+' documents, newest first. Tap one to open it, or type above to search inside this topic.</p>';
   h+=r.exact.map(function(e){return card(e,w)}).join("");
-  if(q&&r.nExact>r.exact.length)h+='<p class="muted" style="font-size:13px">Showing the best '+num(r.exact.length)+' of '+num(r.nExact)+'. Add a word to narrow it down.</p>';
+  if(tot>r.exact.length)h+='<button class="btn more" type="button" id="more">Show '+num(Math.min(PAGE,tot-r.exact.length))+' more ('+num(tot-r.exact.length)+' left)</button>';
   if(r.related.length)h+='<div class="sec">Related</div>'+r.related.slice(0,15).map(function(e){return card(e,[])}).join("");
   if(q&&!r.exact.length&&!r.related.length)h+='<p class="muted">No record mentions that'+(topic?" in this topic":"")+'.</p>';
   if(q)h+='<div id="drv"></div>';
@@ -123,10 +128,11 @@ function err(e,where){var m=String(e&&e.message||e),c=e&&e.code;
 async function go(force){$("refresh").disabled=true;if(!data)$("note").innerHTML='<div class="msg">Reading the index… (a few MB the first time)</div>';
   try{setData(await PosVault.ensure(force));$("note").innerHTML=""}catch(e){err(e)}
   $("refresh").disabled=false;status();render()}
-$("q").addEventListener("input",function(){clearTimeout(timer);timer=setTimeout(render,180)});
+$("q").addEventListener("input",function(){shown=PAGE;clearTimeout(timer);timer=setTimeout(render,180)});
 $("view").addEventListener("click",function(e){
-  var b=e.target.closest("button[data-t]");if(b){topic=b.getAttribute("data-t");render();window.scrollTo(0,0);return}
-  if(e.target.id==="back"){topic="";render();return}
+  var b=e.target.closest("button[data-t]");if(b){topic=b.getAttribute("data-t");shown=PAGE;render();window.scrollTo(0,0);return}
+  if(e.target.id==="back"){topic="";shown=PAGE;render();return}
+  if(e.target.id==="more"){var y=window.scrollY;shown+=PAGE;render();window.scrollTo(0,y);return}
   b=e.target.closest("button[data-o]");if(b){var id=b.getAttribute("data-o");open[id]=!open[id];render()}});
 $("rev").addEventListener("click",async function(e){
   var b=e.target.closest("button[data-f]");if(b){var fid=b.getAttribute("data-f");form=form===fid?"":fid;renderQueue();return}
@@ -219,6 +225,7 @@ async function cov(){var c=$("cov");c.innerHTML='<span class="muted">Counting ev
   catch(e){c.innerHTML='<div class="msg err">'+esc(e.message)+'</div>'}}
 $("cov").addEventListener("click",function(e){if(e.target.id==="covGo")cov()});
 $("refresh").addEventListener("click",function(){if(window.PosScan&&PosScan.running())return;go(true)});
+$("full").addEventListener("click",function(){if(window.PosScan&&PosScan.running())return;$("note").innerHTML='<div class="msg">Reading everything again… a minute or two.</div>';go("full")});
 /* always ask the sheet on open (only its details; rows are read only when it changed) */
 PosVault.load().then(function(d){setData(d);status();render();go(true)});
 })();

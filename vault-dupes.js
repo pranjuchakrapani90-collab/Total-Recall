@@ -50,9 +50,11 @@ async function plan(progress){
     var k=md5+"|"+size;(by[k]=by[k]||[]).push({id:f[0],name:f[1],mime:f[2],created:f[4]||f[3]||"",size:size})});
   var trash=[],groups=0,bytes=0,byKind={},kept=0;
   Object.keys(by).forEach(function(k){var g=by[k];if(g.length<2)return;groups++;kept++;
-    var keep=g.filter(function(f){return keepIds[f.id]})[0];
-    if(!keep)keep=g.slice().sort(function(a,b){var ca=copyName(a.name),cb=copyName(b.name);
-      return ca!==cb?ca-cb:a.created<b.created?-1:a.created>b.created?1:(a.id<b.id?-1:1)})[0];
+    /* the vault folds binned copies into the kept file (1 Dec 2026), so normally one copy is linked; if several
+       are, the best-named of them is kept and the vault follows the others to it */
+    var best=function(l){return l.slice().sort(function(a,b){var ca=copyName(a.name),cb=copyName(b.name);
+      return ca!==cb?ca-cb:a.created<b.created?-1:a.created>b.created?1:(a.id<b.id?-1:1)})[0]};
+    var linked=g.filter(function(f){return keepIds[f.id]}),keep=linked.length?best(linked):best(g);
     g.forEach(function(f){if(f.id===keep.id)return;
       var kind=kindOf(f.mime,f.name);trash.push({id:f.id,name:f.name,size:f.size,keep:keep.id,kind:kind});
       bytes+=f.size;var b=byKind[kind]=byKind[kind]||{n:0,bytes:0};b.n++;b.bytes+=f.size})});
@@ -102,7 +104,7 @@ async function count(){
 async function undo(opt){
   opt=opt||{};if(state.running)throw new Error("A clean-up is already running.");
   state.running=true;state.stop=false;
-  var T={restored:0,failed:0,errors:[]},tell=function(m){if(opt.onProgress)try{opt.onProgress(Object.assign({msg:m||""},T))}catch(e){}};
+  var T={restored:0,failed:0,errors:[]},back=[],tell=function(m){if(opt.onProgress)try{opt.onProgress(Object.assign({msg:m||""},T))}catch(e){}};
   try{
     tell("Looking in the bin…");
     for(var round=0;round<400&&!state.stop;round++){
@@ -112,8 +114,10 @@ async function undo(opt){
         await turn();
         /* the mark is cleared as the file comes back, so it is not restored twice and the vault sees it again */
         var r=await G.gfetch(API+"/files/"+encodeURIComponent(fs[i].id)+"?fields=id",jpatch({trashed:false,appProperties:{posDup:null}}));
-        if(r.ok)T.restored++;else{T.failed++;if(T.errors.length<5)T.errors.push(fs[i].name+": HTTP "+r.status)}
+        if(r.ok){T.restored++;back.push(fs[i].id)}else{T.failed++;if(T.errors.length<5)T.errors.push(fs[i].name+": HTTP "+r.status)}
         if(T.restored%25===0)tell(fs[i].name)}}
+    /* their vault records point at themselves again */
+    if(back.length&&V.unmove)try{await V.unmove(back)}catch(e){}
     tell(state.stop?"Stopped":"Finished");return T}
   finally{state.running=false;state.stop=false}}
 window.PosDupes={plan:plan,run:run,undo:undo,count:count,gb:gb,stop:function(){state.stop=true},running:function(){return state.running}};

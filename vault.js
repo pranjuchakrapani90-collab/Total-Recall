@@ -12,6 +12,12 @@
    read-only archive spreadsheets ("Gemini Vault Index – Archive …", same folder), and the rules' rows live in their
    own spreadsheet, "Pranju OS Auto Index" (tab "Auto index"), never in Gemini's sheet. This file reads all of them;
    archives are read once and kept on the phone until they change.
+   1 Dec 2026: links that pointed at copies the duplicate clean-up moved to Drive's bin opened nothing. Every
+   copy the clean-up moves is marked posDup=<id of the copy kept>, so the vault now reads Drive's bin, sends each
+   record of a binned copy to the copy that was kept, and folds records of the same file into ONE (the fullest
+   summary wins). The pairs are written to the tab "Moved copies" of "Pranju OS Auto Index" (old_id, kept_id,
+   when) so they outlive the bin's 30 days and every phone shares them. Records of files you binned yourself
+   are left out of the vault until the file is back.
    Needs pos-guard.js loaded first.
    window.PosVault:
      load()            -> {meta, entries, queue, log} from the phone (no network); null before the first download
@@ -28,7 +34,7 @@
 var DB="pos-vault",ST="kv",KEY="data5",CK="pos-vault-checked",DEF="https://total-recall-ticktick.pranjuchakrapani90.workers.dev";
 var API="https://www.googleapis.com/drive/v3",SH="https://sheets.googleapis.com/v4/spreadsheets/";
 var SHEET_NAME="Gemini Vault Index",T_AI="Index",T_AUTO="Auto index",T_QUEUE="Needs review";
-var AUTO_NAME="Pranju OS Auto Index",ARCH_PREFIX="Gemini Vault Index – Archive";
+var AUTO_NAME="Pranju OS Auto Index",ARCH_PREFIX="Gemini Vault Index – Archive",T_MOVED="Moved copies";
 var AUTO_HEAD=["file_id","file_name","view_url","folder_path","file_type","modified_time","created_time","source","doc_type","consumer_nos","memo_letter_nos","receipt_nos","names","places","amounts","summary","handwritten","confidence","verified","uncertain","discrepancies","analyst_note","read_complete","status","duplicate_of","indexed_at"];
 var mem=null,tok=null;
 function idb(){return new Promise(function(ok,no){var r=indexedDB.open(DB,1);r.onupgradeneeded=function(){r.result.createObjectStore(ST)};r.onsuccess=function(){ok(r.result)};r.onerror=function(){no(r.error)}})}
@@ -143,13 +149,18 @@ function entry(r,src){
   var s=x.join(" · ");if(s.length>2600)s=s.slice(0,2600)+"…";
   return {id:id,s:String(r[15]||"").slice(0,700),k:topicOf(String(r[1]||"")+" "+String(r[1]||"")+" "+s+" "+String(r[8]||""),r[8],String(r[10]||"")),t:String(r[1]||id),u:String(r[2]||"https://drive.google.com/file/d/"+encodeURIComponent(id)+"/view"),p:String(r[3]||""),ft:String(r[4]||""),m:String(r[5]||""),
     d:String(r[8]||"other").trim().toLowerCase()||"other",x:s,c:String(r[17]||""),st:st,dup:String(r[24]||""),why:String(r[19]||""),src:src==="ai"?"ai":(st==="manual"?"manual":"rules")}}
+/* how much a row says about its file: a real record beats "waiting for review", which beats "skipped", which
+   beats "exact copy of another file". A weaker row never replaces a stronger one for the same file (this matters
+   once copies are folded into the kept file: a copy's "duplicate" row must not hide the kept file's summary) */
+function strength(e){return e.st==="duplicate"?0:e.st==="skipped"?1:e.st==="needs_review"?2:3}
 function merge(ai,auto){
   /* a file Gemini looked at and could not use (status "skipped") leaves the review queue for good: it stays
      findable by name, but it is not work waiting to be done */
   var by={},order=[],given={};
   ai.forEach(function(e){if(e.st==="skipped")given[e.id]=1});
-  auto.forEach(function(e){if(!by[e.id])order.push(e.id);by[e.id]=e});
-  ai.forEach(function(e){if(e.st==="skipped"&&by[e.id])return;if(!by[e.id])order.push(e.id);by[e.id]=e});
+  var put=function(e){var o=by[e.id];if(!o){order.push(e.id);by[e.id]=e;return}if(strength(e)>=strength(o))by[e.id]=e};
+  auto.forEach(put);
+  ai.forEach(function(e){if(e.st==="skipped"&&by[e.id])return;put(e)});
   var entries=[],queue=[],dups=[],doms={},tops={},n={ai:0,rules:0,manual:0};
   order.forEach(function(id){var e=by[id];
     if(e.st==="duplicate"){dups.push(id);return}
@@ -159,15 +170,29 @@ function merge(ai,auto){
   return {entries:entries,queue:queue,log:{ids:dups},counts:n,domains:doms,topics:tops}}
 /* one Gemini row per file across the sheet and its archives: the fullest one wins (the 18 Nov archive keeps the
    long summaries that were emptied in the sheet); on a tie the newer source wins */
-function allAi(st){var by={},order=[],arch=st.arch||{};
-  var lists=Object.keys(arch).sort(function(a,b){return (arch[a].name||"")<(arch[b].name||"")?-1:1}).map(function(k){return arch[k].rows||[]});
-  lists.push(st.ai||[]);
+function allAi(st,fix){var by={},order=[],arch=st.arch||{};fix=fix||function(l){return l};
+  var lists=Object.keys(arch).sort(function(a,b){return (arch[a].name||"")<(arch[b].name||"")?-1:1}).map(function(k){return fix(arch[k].rows||[])});
+  lists.push(fix(st.ai||[]));
   lists.forEach(function(l){l.forEach(function(e){var o=by[e.id];if(!o)order.push(e.id);
-    if(!o||(e.x||"").length>=(o.x||"").length)by[e.id]=e})});
+    if(!o||strength(e)>strength(o)||(strength(e)===strength(o)&&(e.x||"").length>=(o.x||"").length))by[e.id]=e})});
   return order.map(function(id){return by[id]})}
-function build(st){var m=merge(allAi(st),st.auto);
+/* ---------- binned copies ---------- */
+function view(id){return "https://drive.google.com/file/d/"+encodeURIComponent(id)+"/view"}
+/* where a file id lives now: itself, the copy kept in its place, or null when it sits in the bin for good */
+function resolver(st){var mv=st.moved||{},gone=st.gone||{},memo={};
+  return function(id){if(id in memo)return memo[id];var to=id;
+    for(var i=0;i<6&&mv[to];i++)to=mv[to];
+    return memo[id]=gone[to]?null:to}}
+function relinker(st,tally){var res=resolver(st);
+  return function(list){var out=[];list.forEach(function(e){var to=res(e.id);
+    if(to===null){tally.gone[e.id]=1;return}
+    if(to!==e.id){tally.moved[e.id]=1;e=Object.assign({},e,{from:e.id,id:to,u:view(to)})}
+    out.push(e)});return out}}
+function build(st){var tally={gone:{},moved:{}},fix=relinker(st,tally);
+  var m=merge(allAi(st,fix),fix(st.auto||[]));
   m.meta={v:3,sheetId:st.sheetId,modified:st.modified,fetched:st.fetched,count:m.entries.length,domains:m.domains,topics:m.topics,ai:m.counts.ai,rules:m.counts.rules,manual:m.counts.manual,
-    queue:m.queue.length,dups:m.log.ids.length,autoRows:st.autoRows,hasAuto:st.hasAuto,autoId:st.autoId||"",archives:Object.keys(st.arch||{}).length};
+    queue:m.queue.length,dups:m.log.ids.length,autoRows:st.autoRows,hasAuto:st.hasAuto,autoId:st.autoId||"",archives:Object.keys(st.arch||{}).length,
+    relinked:Object.keys(tally.moved).length,binned:Object.keys(tally.gone).length,binAt:st.binAt||""};
   m.raw=st;return m}
 
 function checkedAt(){var n=0;try{n=Number(localStorage.getItem(CK)||0)}catch(e){}return n||0}
@@ -181,10 +206,13 @@ async function ensure1(force){
   var f=await findSheet(),af=await findAuto(false),arcs=await findArchives();
   try{localStorage.setItem(CK,String(Date.now()))}catch(e){}
   var old=cur&&cur.raw,sig=[f.id,f.modifiedTime,af?af.id+":"+af.modifiedTime:"-"].concat(arcs.map(function(a){return a.id+":"+a.modifiedTime}).sort()).join("|");
-  if(old&&old.sig===sig&&force!=="full")return cur;
+  if(old&&old.sig===sig&&force!=="full"){
+    if(await scanBin(old,false)){await set(KEY,old);mem=build(old);try{window.dispatchEvent(new CustomEvent("posvault",{detail:mem.meta}))}catch(e){}}
+    return mem}
   var tb=await tabs(f.id),has=function(n){return tb.some(function(t){return t.title===n})};
   if(!has(T_AI))throw new Error('The sheet "'+SHEET_NAME+'" has no "'+T_AI+'" tab.');
-  var st={v:4,sig:sig,sheetId:f.id,modified:f.modifiedTime,fetched:new Date().toISOString(),ai:[],auto:[],autoRows:0,autoId:af?af.id:"",hasAuto:!!af,hasQueue:has(T_QUEUE),arch:{}};
+  var st={v:4,sig:sig,sheetId:f.id,modified:f.modifiedTime,fetched:new Date().toISOString(),ai:[],auto:[],autoRows:0,autoId:af?af.id:"",hasAuto:!!af,hasQueue:has(T_QUEUE),arch:{},
+    moved:old&&old.moved||{},movedRows:old&&old.autoId===(af&&af.id)&&force!=="full"?old.movedRows||0:0,gone:old&&old.gone||{},binAt:old&&old.binAt||"",binFull:old&&old.binFull||""};
   (await values(f.id,a1(T_AI,"A2:Z"))).forEach(function(r){var e=entry(r,"ai");if(e)st.ai.push(e)});
   /* archives never change once written: re-read one only when Drive says it changed */
   for(var i=0;i<arcs.length;i++){var a=arcs[i],was=old&&old.arch&&old.arch[a.id];
@@ -199,10 +227,52 @@ async function ensure1(force){
       if(!chk.length||String(chk[0][0]||"")!==String(old.autoLast||lastId))keep=0}
     st.auto=keep?old.auto.slice():[];st.autoRows=keep;st.autoLast=keep?old.autoLast:"";
     var ar=await values(af.id,a1(T_AUTO,"A"+(keep+2)+":Z"));
-    ar.forEach(function(r){st.autoRows++;st.autoLast=String(r[0]||"");var e=entry(r,"rules");if(e)st.auto.push(e)})}
+    ar.forEach(function(r){st.autoRows++;st.autoLast=String(r[0]||"");var e=entry(r,"rules");if(e)st.auto.push(e)});
+    /* pairs other phones (or this one, earlier) found in the bin; the tab is only ever added to */
+    var at2=await tabs(af.id);
+    if(at2.some(function(t){return t.title===T_MOVED})){
+      (await values(af.id,a1(T_MOVED,"A"+(st.movedRows+2)+":B"))).forEach(function(r){st.movedRows++;var a=String(r[0]||"").trim(),b=String(r[1]||"").trim();
+        if(!a||a==="old_id")return;if(b)st.moved[a]=b;else delete st.moved[a]})}}
+  await scanBin(st,force==="full");
   await set(KEY,st);mem=build(st);
   try{window.dispatchEvent(new CustomEvent("posvault",{detail:mem.meta}))}catch(e){}
   return mem}
+/* Drive's bin: copies the duplicate clean-up moved there carry posDup=<kept id>; anything else in the bin was put
+   there by hand. A short look (only what changed since the last look) runs each time the vault is opened; the whole
+   bin is read once a week, or when asked, which also notices files taken back out of the bin.
+   Returns true when anything changed. */
+async function scanBin(st,full){
+  if(!full&&st.binChecked&&Date.now()-st.binChecked<120000)return false;
+  full=full||!st.binAt||Date.now()-new Date(st.binFull||0).getTime()>7*86400000;
+  var started=new Date().toISOString(),since=full?"":new Date(new Date(st.binAt).getTime()-6*3600000).toISOString();
+  var q="trashed=true and 'me' in owners and mimeType!='application/vnd.google-apps.folder'"+(since?" and modifiedTime > '"+since+"'":"");
+  var mv=st.moved=st.moved||{},gone=full?{}:Object.assign({},st.gone||{}),fresh=[],page="",changed=false;
+  for(var i=0;i<500;i++){
+    var d=await gjson(API+"/files?spaces=drive&pageSize=1000&fields="+encodeURIComponent("nextPageToken,files(id,appProperties)")+"&q="+encodeURIComponent(q)+(page?"&pageToken="+encodeURIComponent(page):""),null,"Reading Drive's bin");
+    (d.files||[]).forEach(function(f){var k=f.appProperties&&f.appProperties.posDup;
+      if(k){if(mv[f.id]!==k){mv[f.id]=k;fresh.push([f.id,k,started]);changed=true}}else gone[f.id]=1});
+    if(!d.nextPageToken)break;page=d.nextPageToken}
+  var before=Object.keys(st.gone||{}),after=Object.keys(gone);
+  if(before.length!==after.length||after.some(function(k){return !st.gone[k]}))changed=true;
+  st.gone=gone;st.binAt=started;st.binChecked=Date.now();if(full)st.binFull=started;
+  if(fresh.length)try{await keepPairs(st,fresh)}catch(e){}   /* the phone still has them; the next look writes them again */
+  return changed}
+/* writes [old id, kept id, when] rows to "Moved copies", making the tab the first time */
+async function keepPairs(st,rows){
+  var aid=st.autoId;if(!aid){var af=await findAuto(true,await findSheet());aid=st.autoId=af.id;st.hasAuto=true}
+  var tb=await tabs(aid);
+  if(!tb.some(function(t){return t.title===T_MOVED})){
+    await gjson(SH+aid+":batchUpdate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requests:[{addSheet:{properties:{title:T_MOVED,gridProperties:{rowCount:1000,columnCount:3,frozenRowCount:1}}}}]})},"Making the Moved copies tab");
+    rows=[["old_id","kept_id","found_at"]].concat(rows)}
+  for(var i=0;i<rows.length;i+=4000){
+    var r=await gfetch(SH+aid+"/values/"+encodeURIComponent(a1(T_MOVED,"A1"))+":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
+      {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({values:rows.slice(i,i+4000)})});
+    if(!r.ok)throw await fail(r,"Saving the moved copies")}}
+/* "Restore what this moved" put these files back: their records point at themselves again */
+async function unmove(ids){var cur=await load();if(!cur||!cur.raw||!ids||!ids.length)return cur;var st=cur.raw,now=new Date().toISOString(),rows=[];
+  ids.forEach(function(id){if(st.moved&&st.moved[id]){delete st.moved[id];rows.push([id,"",now])}if(st.gone)delete st.gone[id]});
+  if(rows.length)try{await keepPairs(st,rows)}catch(e){}
+  await set(KEY,st);mem=build(st);return mem}
 /* vault-scan.js has just added these rows to the "Auto index" tab: take them into the phone's copy without re-reading */
 function absorb(rows,autoId){if(!mem||!mem.raw)return;var st=mem.raw;st.hasAuto=true;if(autoId)st.autoId=autoId;
   rows.forEach(function(r){st.autoRows++;st.autoLast=String(r[0]||"");var e=entry(r,"rules");if(e)st.auto.push(e)});
@@ -281,10 +351,10 @@ async function driveSearch(q,skip){var words=String(q||"").split(/\s+/).filter(f
   var d=await gjson(API+"/files?spaces=drive&pageSize=40&fields="+encodeURIComponent("files(id,name,mimeType,modifiedTime,appProperties)")+"&q="+encodeURIComponent(qs),null,"Drive search");
   skip=skip||{};return (d.files||[]).filter(function(f){return !skip[f.id]&&!f.appProperties&&!junkName(f.name)&&!isOwnSheet(f.name)&&!OWN.test(f.name)}).slice(0,20)
     .map(function(f){return {id:f.id,t:f.name,u:"https://drive.google.com/file/d/"+encodeURIComponent(f.id)+"/view",m:f.modifiedTime||"",kind:kind(f.mimeType,f.name)}})}
-window.PosVault={find:find,driveSearch:driveSearch,topicOf:topicOf,coverage:coverage,checkedAt:checkedAt,load:load,ensure:ensure,search:search,domainLabel:label,manual:manual,absorb:absorb,save:save,listDrive:listDrive,kind:kind,
+window.PosVault={unmove:unmove,find:find,driveSearch:driveSearch,topicOf:topicOf,coverage:coverage,checkedAt:checkedAt,load:load,ensure:ensure,search:search,domainLabel:label,manual:manual,absorb:absorb,save:save,listDrive:listDrive,kind:kind,
   names:{sheet:SHEET_NAME,ai:T_AI,auto:T_AUTO,queue:T_QUEUE,autoSheet:AUTO_NAME},
   /* {file id: status} for every Gemini row, sheet and archives (vault-scan.js uses it so archived files count as done) */
   aiStatus:function(){var o={};if(mem&&mem.raw)allAi(mem.raw).forEach(function(e){o[e.id]=e.st||"reviewed"});return o},
   g:{token:token,gfetch:gfetch,gjson:gjson,fail:fail,findSheet:findSheet,findAuto:findAuto,values:values,tabs:tabs,a1:a1,sleep:sleep,API:API,SH:SH},
-  _:{entry:entry,merge:merge}};
+  _:{entry:entry,merge:merge,build:build,scanBin:scanBin}};
 })();
