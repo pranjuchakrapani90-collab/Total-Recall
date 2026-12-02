@@ -25,7 +25,7 @@ r=V.find('kazaikta');ok(r.exact.length===1,'typo "kazaikta" still finds Kazaikat
 r=V.find('hazarika');ok(r.exact.length===1,'"hazarika" finds "Hajarika" '+JSON.stringify(r.fixed));
 r=V.find('la');ok(r.exact.length===1&&r.exact[0].id===ID(4),'"la" is a whole word only ('+r.exact.length+' — not "labour", "flat")');
 r=V.find('lightning arrester barhampur');ok(r.exact.length===1,'phrase "lightning arrester" kept together');
-r=V.find('transformer');ok(r.related.length>=1,'"transformer" offers DTR records as related ('+r.related.length+')');
+r=V.find('transformer');ok(r.exact.length+r.related.length>=1,'"transformer" finds DTR records (keywords make them exact since 2 Dec) ('+r.exact.length+'+'+r.related.length+')');
 r=V.find('zzqqxx');ok(!r.exact.length&&!r.fixed.length,'nonsense finds nothing and claims no correction');
 
 let f=V.figures('25 kva repair rate');

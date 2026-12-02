@@ -1,6 +1,6 @@
 /* Pranju OS · document vault (1 Nov 2026; rebuilt 12 Nov 2026 around the "Gemini Vault Index" Google Sheet).
    Since 8 Nov Gemini no longer writes master_document_vault.json; it keeps one row per Drive file in the sheet
-   "Gemini Vault Index" (tab "Index", columns A–Z). From 12 Nov Pranju OS reads Drive files itself with fixed rules,
+   "Gemini Vault Index" (tab "Index", columns A–Z; from 2 Dec also AA keywords, AB topic). From 12 Nov Pranju OS reads Drive files itself with fixed rules,
    no AI (vault-rules.js + vault-scan.js), and writes its rows to a second tab, "Auto index", with the same columns.
    Files the rules cannot read or classify are listed in a third tab, "Needs review", which is the only work left for
    Gemini (or for you, by hand).
@@ -91,6 +91,9 @@ async function findArchives(){
 function isOwnSheet(n){n=String(n||"");return n===SHEET_NAME||n===AUTO_NAME||n.indexOf(SHEET_NAME+" –")===0}
 function a1(tab,range){return "'"+String(tab).replace(/'/g,"''")+"'!"+range}
 async function values(id,range){var d=await gjson(SH+id+"/values/"+encodeURIComponent(range)+"?majorDimension=ROWS",null,"Reading the index sheet");return d.values||[]}
+/* 2 Dec 2026: Gemini's sheet has two more columns, AA keywords and AB topic. Older archives stop at Z, and asking a
+   sheet for columns it does not have is an error, so those are read to Z. */
+async function wide(id,tab,from){try{return await values(id,a1(tab,from+":AB"))}catch(e){if(!/exceeds grid|grid limits|Unable to parse range/i.test(String(e&&e.message||e)))throw e;return values(id,a1(tab,from+":Z"))}}
 async function tabs(id){var d=await gjson(SH+id+"?fields="+encodeURIComponent("sheets.properties(title,sheetId,gridProperties(rowCount))"),null,"Reading the index sheet");
   return (d.sheets||[]).map(function(s){return s.properties})}
 
@@ -111,6 +114,7 @@ var TOPICS=[
  ["Consumers & connections",/new (?:service )?connection|\bnsc\b|load (?:extension|sanction|enhancement)|application|petition|complain|grievance|consumer list|rooftop|solar|\bjjm\b|\bpwss\b|water supply|reconnection|name change|\bagri\b|irrigation|street ?light|\bBPL\b|feasibility|charging permission|charging approval/gi],
  ["Staff & office",/office order|transfer|posting|promotion|superannuation|retire|gratuity|\bDCRG\b|\bleave\b|salary|\bpay\b|imprest|establishment|attendance|deployment|election|meeting|minutes|circular|notification|vacanc|seniority|training|\baudit\b|income tax|\bIPR\b|tour programme|disciplinar|suspension|inauguration|invitation/gi],
  ["Rules & references",/specification|standard bidding|bid document|\bmanual\b|handbook|gazette|regulation|\bact,? ?(?:19|20)\d\d|\bSOP\b|guideline|\bBIS\b|\bIS ?\d{3,}|study material|tariff order|amendment|policy/gi]];
+var TOPIC_NAMES=TOPICS.map(function(t){return t[0]}).concat("Other");
 /* APDCL file codes seen inside memo numbers (SDE/SESD/APDCL/T-9/2026/3504) */
 var CODES=[
  [/\bT-?9\b|\bPol-?1\b/i,"Theft & enforcement"],
@@ -184,7 +188,8 @@ function entry(r,src){
   var st=String(r[23]||"").trim().toLowerCase(),x=[];if(r[15])x.push(String(r[15]));
   LBL.forEach(function(l){if(l[0]===19&&st==="needs_review")return;if(r[l[0]])x.push(l[1]+": "+r[l[0]])});
   var s=x.join(" · ");if(s.length>2600)s=s.slice(0,2600)+"…";
-  return {id:id,s:String(r[15]||"").slice(0,700),k:topicOf(String(r[1]||"")+" "+String(r[1]||"")+" "+s+" "+String(r[8]||""),r[8],String(r[10]||"")),t:String(r[1]||id),u:view(id),p:String(r[3]||""),ft:String(r[4]||""),m:String(r[5]||""),
+  var gk=String(r[26]||"").trim(),gt=String(r[27]||"").trim();
+  return {id:id,kw:gk,s:String(r[15]||"").slice(0,700),k:TOPIC_NAMES.indexOf(gt)>=0?gt:topicOf(String(r[1]||"")+" "+String(r[1]||"")+" "+s+" "+String(r[8]||"")+" "+gk,r[8],String(r[10]||"")),t:String(r[1]||id),u:view(id),p:String(r[3]||""),ft:String(r[4]||""),m:String(r[5]||""),
     d:String(r[8]||"other").trim().toLowerCase()||"other",x:s,c:String(r[17]||""),st:st,dup:String(r[24]||""),why:String(r[19]||""),src:src==="ai"?"ai":(st==="manual"?"manual":"rules")}}
 /* how much a row says about its file: a real record beats "waiting for review", which beats "skipped", which
    beats "exact copy of another file". A weaker row never replaces a stronger one for the same file (this matters
@@ -250,12 +255,12 @@ async function ensure1(force){
   if(!has(T_AI))throw new Error('The sheet "'+SHEET_NAME+'" has no "'+T_AI+'" tab.');
   var st={v:4,sig:sig,sheetId:f.id,modified:f.modifiedTime,fetched:new Date().toISOString(),ai:[],auto:[],autoRows:0,autoId:af?af.id:"",hasAuto:!!af,hasQueue:has(T_QUEUE),arch:{},
     moved:old&&old.moved||{},movedRows:old&&old.autoId===(af&&af.id)&&force!=="full"?old.movedRows||0:0,gone:old&&old.gone||{},binAt:old&&old.binAt||"",binFull:old&&old.binFull||""};
-  (await values(f.id,a1(T_AI,"A2:Z"))).forEach(function(r){var e=entry(r,"ai");if(e)st.ai.push(e)});
+  (await wide(f.id,T_AI,"A2")).forEach(function(r){var e=entry(r,"ai");if(e)st.ai.push(e)});
   /* archives never change once written: re-read one only when Drive says it changed */
   for(var i=0;i<arcs.length;i++){var a=arcs[i],was=old&&old.arch&&old.arch[a.id];
     if(was&&was.modified===a.modifiedTime&&force!=="full"){st.arch[a.id]=was;continue}
     var at=await tabs(a.id),t=(at.filter(function(x){return /^Index/.test(x.title)})[0]||at[0]||{}).title;if(!t)continue;
-    var rows=[];(await values(a.id,a1(t,"A2:Z"))).forEach(function(r){var e=entry(r,"ai");if(e)rows.push(e)});
+    var rows=[];(await wide(a.id,t,"A2")).forEach(function(r){var e=entry(r,"ai");if(e)rows.push(e)});
     st.arch[a.id]={name:a.name,modified:a.modifiedTime,rows:rows}}
   if(af){
     var same=old&&old.autoId===af.id,keep=same&&force!=="full"&&old.autoRows>0?old.autoRows:0;
@@ -367,8 +372,43 @@ var UNIT=/(\d)\s*-?\s*(kwh|kva|kv|kw|mva|mw|mu|km|sq\.?\s?mm|mm|mtrs?)(?![a-z])/
 function nq(s){s=String(s==null?"":s).toLowerCase().replace(/₹/g," rs ").replace(/(\d),(?=\d)/g,"$1")
   .replace(UNIT,function(m,d,u){return d+u.replace(/[^a-z]/g,"")});
   return s.replace(/(\d)\.(?=\d)/g,"$1\u0001").replace(/\./g," ").replace(/\u0001/g,".").replace(/[^a-z0-9.&ঀ-৿ऀ-ॿ]+/g," ").replace(/\s+/g," ").trim()}
+/* ---------- keywords (2 Dec 2026) ----------
+   Every record gets extra search words, made here by rules with no AI and never saved, so all old records have them
+   the moment the page loads: the full form of each abbreviation it uses and the other way round (DTR ↔ distribution
+   transformer, ESD ↔ electrical sub-division), the words of each ALIKE group it touches (transfer → posting), the
+   month and year of every date in it ("May 2025", "2025"), and "assamese" for files written in Assamese script.
+   Gemini also writes its own keywords for new rows (column AA); both are searched. A word found only through a
+   keyword counts as a full match, so "posting" finds a transfer petition straight away. */
+var ABBR=[["esd","electrical sub-division","electrical sub division"],["sde","sub-divisional engineer"],["sdo","sub-divisional officer"],["ceo","chief executive officer"],
+ ["je","junior engineer"],["smr","meter reader"],["sbo","substation operator"],["fme","field maintenance"],["rti","right to information","information request"],["pio","public information officer"],
+ ["jjm","jal jeevan mission"],["pwss","piped water supply scheme","water supply"],["phe","public health engineering"],["pwd","public works department"],["t&c","testing and commissioning","testing"],
+ ["ctpt","ct pt","metering unit"],["rdss","revamped distribution sector scheme"],["ddugjy","deen dayal upadhyaya gram jyoti yojana"],["ipds","integrated power development scheme"],
+ ["dpr","detailed project report"],["boq","bill of quantities"],["bpl","below poverty line"],["aerc","electricity regulatory commission"],["cgrf","grievance redressal forum"],
+ ["nec","nagaon electrical circle"],["ned","nagaon electrical division"],["besd","bilasipara electrical sub-division","bilasipara esd"],["sesd","samaguri electrical sub-division","samaguri esd"],
+ ["o&m","operation and maintenance","maintenance"],["gst","goods and services tax"],["ddma","disaster management"],["nhidcl","national highway"],["nsc","new service connection"],
+ ["ab cable","aerial bunched cable"],["mu","million units"],["lok adalat","court"],["first appeal","rti appeal"]];
+/* ALIKE members too common or too short to say what a file is about: they never add words, though typing them
+   still finds the group */
+var WEAK=/^(line|damage|advance|payment|memo|letter|pay|meter|metre|bill|rc|lt|ht|ct|pt|la|mf|dc|abc|psc|tree|receipt|application|connection|sanction|testing|maintenance|court|water supply)$/;
+var MON=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
+var KWG=null;
+function kwGroups(){if(KWG)return KWG;KWG=ALIKE.concat(ABBR).map(function(g){var n=g.map(nq);
+  return {all:n,trig:n.filter(function(m){return !WEAK.test(m)&&m.length>=3})}}).filter(function(g){return g.trig.length});return KWG}
+var DT=/\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})\b/g,DT2=/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+(20\d\d)\b/gi;
+function ruleWords(e,src){src=src||" "+nq(e.t+" "+e.x+" "+e.d+" "+(e.kw||""))+" ";var out=[],seen={};
+  /* one pass over the record's words, then each trigger is a quick look-up (phrases: a text search) */
+  var set={};src.split(" ").forEach(function(w){if(w)set[w]=1});
+  var put=function(w){if(!seen[w]&&!set[w]){seen[w]=1;out.push(w)}};
+  kwGroups().forEach(function(g){for(var i=0;i<g.trig.length;i++){var m=g.trig[i];
+    var sp=m.indexOf(" ");if(sp>=0?set[m.slice(0,sp)]&&src.indexOf(" "+m+" ")>=0:set[m]||set[m+"s"]){g.all.forEach(put);return}}});
+  var m,txt=String(e.x||"")+" "+String(e.t||"");DT.lastIndex=0;DT2.lastIndex=0;
+  while((m=DT.exec(txt))){var mo=+m[2],y=+m[3];if(y<100)y+=2000;if(mo>=1&&mo<=12&&y>=2000&&y<=2035){put(MON[mo-1]+" "+y);put(String(y))}}
+  while((m=DT2.exec(txt))){put(m[1].toLowerCase()+" "+m[2]);put(m[2])}
+  if(/[\u0980-\u09FF]/.test(txt)||set.assamese)put("assamese");
+  return out.join(" ")}
 var hays=new WeakMap();
-function hay(e){var h=hays.get(e);if(!h){h={t:" "+nq(e.t)+" ",s:" "+nq(e.s)+" ",a:" "+nq(e.t+" "+e.x+" "+e.d+" "+e.p)+" "};hays.set(e,h)}return h}
+function hay(e){var h=hays.get(e);if(!h){var a=" "+nq(e.t+" "+e.x+" "+e.d+" "+e.p)+" ",g=e.kw?nq(e.kw)+" ":"",k=g+ruleWords(e,a+g);
+  h={t:" "+nq(e.t)+" ",s:" "+nq(e.s)+" ",a:a+k+" ",k:k};hays.set(e,h)}return h}
 function has(h,w){if(w.indexOf(" ")>=0||w.length>3)return h.indexOf(w)>=0;if(w.length<=2)return h.indexOf(" "+w+" ")>=0;return h.indexOf(" "+w)>=0}
 /* Assamese/Bengali names are spelt many ways in English: sh/s, ph/f, z/j, w/v, y/i, ee/i, oo/u, doubled letters */
 function skel(w){return w.replace(/([bcdgkpst])h/g,"$1").replace(/ph/g,"f").replace(/z/g,"j").replace(/w/g,"v").replace(/y/g,"i").replace(/ee|ii/g,"i").replace(/oo|uu/g,"u").replace(/(.)\1+/g,"$1")}
@@ -485,5 +525,5 @@ window.PosVault={unmove:unmove,find:find,figures:figures,warm:warm,driveSearch:d
   /* {file id: status} for every Gemini row, sheet and archives (vault-scan.js uses it so archived files count as done) */
   aiStatus:function(){var o={};if(mem&&mem.raw)allAi(mem.raw).forEach(function(e){o[e.id]=e.st||"reviewed"});return o},
   g:{token:token,gfetch:gfetch,gjson:gjson,fail:fail,findSheet:findSheet,findAuto:findAuto,values:values,tabs:tabs,a1:a1,sleep:sleep,API:API,SH:SH},
-  _:{entry:entry,merge:merge,build:build,scanBin:scanBin,nq:nq,skel:skel,use:function(st){mem=build(st);return mem}}};
+  _:{entry:entry,merge:merge,build:build,scanBin:scanBin,nq:nq,skel:skel,ruleWords:ruleWords,wide:wide,use:function(st){mem=build(st);return mem}}};
 })();
