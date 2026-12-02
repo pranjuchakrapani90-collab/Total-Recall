@@ -214,13 +214,16 @@ function merge(ai,auto){
   /* a file Gemini looked at and could not use (status "skipped") leaves the review queue for good: it stays
      findable by name, but it is not work waiting to be done */
   var by={},order=[],given={};
-  ai.forEach(function(e){if(e.st==="skipped")given[e.id]=1});
+  /* 3 Dec 2026: Gemini marking a file "duplicate" also settles it. Before, the rules' "needs_review" row
+     outranked Gemini's "duplicate" row, so files Gemini had already dealt with sat in the queue for good */
+  var gdup={};
+  ai.forEach(function(e){if(e.st==="skipped")given[e.id]=1;if(e.st==="duplicate")gdup[e.id]=1});
   var put=function(e){var o=by[e.id];if(!o){order.push(e.id);by[e.id]=e;return}if(strength(e)>=strength(o))by[e.id]=e};
   auto.forEach(put);
   ai.forEach(function(e){if(e.st==="skipped"&&by[e.id])return;put(e)});
   var entries=[],queue=[],dups=[],doms={},tops={},n={ai:0,rules:0,manual:0};
   order.forEach(function(id){var e=by[id];
-    if(e.st==="duplicate"){dups.push(id);return}
+    if(e.st==="duplicate"||(e.st==="needs_review"&&gdup[id])){dups.push(id);return}
     if(e.st==="needs_review"&&!given[e.id]){queue.push(e);return}
     entries.push(e);doms[e.d]=(doms[e.d]||0)+1;tops[e.k]=(tops[e.k]||0)+1;n[e.src]=(n[e.src]||0)+1});
   queue.sort(function(a,b){return a.m<b.m?1:-1});
