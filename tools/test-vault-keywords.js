@@ -16,7 +16,12 @@ const rows=[
  row(ID(8),'scan_0042.pdf','letter','Short note.',{26:'tea garden | low voltage | Matiapahar',27:'Consumers & connections'}),
  row(ID(9),'scan_0043.pdf','letter','Short note on staff.',{27:'Not a real topic'}),
 ];
-const st={sheetId:'s',ai:rows.map(r=>E(r,'ai')).filter(Boolean),auto:[],arch:{}};
+const I=V._.imgEntry;
+const img=[
+ ['1lK1Tw4KmB9m1jlSfx00AJVnLZ5ViCGNm','IMG-20261028-WA0014.jpg','2026-10-27','drive','looked','document','Handwritten APDCL dispatch register: O/C Khatowal PS (obstruction complaint), Mokrong FPC (19 kW load sanction)','document, register, Samaguri, Khatowal PS'],
+ ['18WaLQJkQ4tTlK8PUGh8Ltz_IyjUDTTbD','IMG-20261028-WA0018.jpg','2026-10-27','drive','looked','field','Night inspection team with police outside house; GPS Mazgaon 27/10/2026','field, night raid, Mazgaon'],
+ ['12A8arBYRVl3EMy6hUDBsITgzP1v_YNAn','x.thumb.tmp','2026-10-27','drive','skipped-small','','','']];
+const st={sheetId:'s',ai:rows.map(r=>E(r,'ai')).filter(Boolean),auto:[],arch:{},img:{v:{name:'Gemini Vault – Images',rows:img.map(I).filter(Boolean)}}};
 V._.use(st);
 const hit=(q,id)=>{const r=V.find(q);return r.exact.some(e=>e.id===ID(id))};
 ok(hit('posting',1),'"posting" finds the transfer petition');
@@ -33,5 +38,9 @@ ok(hit('tea garden',8),'Gemini keywords (column AA) are searched');
 const k=n=>V.find('',{topic:n}).exact.map(e=>e.id);
 ok(k('Consumers & connections').includes(ID(8)),'Gemini topic (column AB) is used when it is one of ours');
 ok(st.ai[8].k!=='Not a real topic','an unknown topic from Gemini falls back to the rules');
+ok(st.img.v.rows.length===2,'image rows: looked kept, skipped-small left out ('+st.img.v.rows.length+')');
+ok(V.find('khatowal').exact.some(e=>e.id==='1lK1Tw4KmB9m1jlSfx00AJVnLZ5ViCGNm'),'a photographed register is found by its text');
+ok(V.find('night raid mazgaon').exact.length===1,'image keywords (column H) are searched');
+ok(V.find('oct 2026 photo').exact.length===2,'photos found by month and "photo"');
 const old=E(rows[0].slice(0,26),'ai');ok(old&&old.kw==='','a 26-column archive row still reads');
 console.log(bad?bad+' failed':'all ok');process.exit(bad?1:0);

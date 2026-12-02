@@ -34,7 +34,7 @@
 var DB="pos-vault",ST="kv",KEY="data6",CK="pos-vault-checked",DEF="https://total-recall-ticktick.pranjuchakrapani90.workers.dev";
 var API="https://www.googleapis.com/drive/v3",SH="https://sheets.googleapis.com/v4/spreadsheets/";
 var SHEET_NAME="Gemini Vault Index",T_AI="Index",T_AUTO="Auto index",T_QUEUE="Needs review";
-var AUTO_NAME="Pranju OS Auto Index",ARCH_PREFIX="Gemini Vault Index – Archive",T_MOVED="Moved copies";
+var AUTO_NAME="Pranju OS Auto Index",ARCH_PREFIX="Gemini Vault Index – Archive",T_MOVED="Moved copies",IMG_PREFIX="Gemini Vault – Images";
 var AUTO_HEAD=["file_id","file_name","view_url","folder_path","file_type","modified_time","created_time","source","doc_type","consumer_nos","memo_letter_nos","receipt_nos","names","places","amounts","summary","handwritten","confidence","verified","uncertain","discrepancies","analyst_note","read_complete","status","duplicate_of","indexed_at"];
 var mem=null,tok=null;
 function idb(){return new Promise(function(ok,no){var r=indexedDB.open(DB,1);r.onupgradeneeded=function(){r.result.createObjectStore(ST)};r.onsuccess=function(){ok(r.result)};r.onerror=function(){no(r.error)}})}
@@ -88,6 +88,21 @@ async function findArchives(){
   var q="name contains '"+ARCH_PREFIX+"' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false and 'me' in owners";
   var d=await gjson(API+"/files?spaces=drive&pageSize=100&fields=files(id,name,modifiedTime)&q="+encodeURIComponent(q),null,"Looking for the archives");
   return (d.files||[]).filter(function(f){return f.name.indexOf(ARCH_PREFIX)===0})}
+/* 2 Dec 2026: Gemini's image reviews live in "Gemini Vault – Images" (tab "Images") and its archive volumes
+   "Gemini Vault – Images archive vol NN". Columns A–I: file_id, file name, date, source, status, category, summary,
+   keywords, Drive link. Rows marked looked (Gemini read the photo) or rules (BESD survey name) become vault records,
+   so a photo of a letter or a field site can be found by search like any document. */
+async function findImages(){
+  var q="name contains '"+IMG_PREFIX+"' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false and 'me' in owners";
+  var d=await gjson(API+"/files?spaces=drive&pageSize=100&fields=files(id,name,modifiedTime)&q="+encodeURIComponent(q),null,"Looking for the image sheets");
+  return (d.files||[]).filter(function(f){return f.name.indexOf(IMG_PREFIX)===0})}
+function imgEntry(r){
+  var id=String(r[0]||"").trim(),st=String(r[4]||"").trim().toLowerCase();
+  if(!DRIVEID.test(id)||(st!=="looked"&&st!=="rules"))return null;
+  var name=String(r[1]||id),date=String(r[2]||"").trim(),cat=String(r[5]||"").trim(),sum=clean(r[6]),kw=clean(r[7]).replace(/\s*,\s*/g," | ");
+  var x=[sum,"photo"+(cat?" · "+cat:""),String(r[3]||"")==="BESD survey"?"BESD survey":""].filter(Boolean).join(" · ");
+  return {id:id,kw:kw,s:sum.slice(0,700),k:topicOf(name+" "+sum+" "+kw,"",""),t:name,u:view(id),p:"",ft:"image",
+    m:/^\d{4}-\d\d-\d\d$/.test(date)?date+"T00:00":date,d:"photo",x:x,c:"",st:"reviewed",dup:"",why:"",src:"ai",img:cat||"photo"}}
 function isOwnSheet(n){n=String(n||"");return n===SHEET_NAME||n===AUTO_NAME||n.indexOf(SHEET_NAME+" –")===0}
 function a1(tab,range){return "'"+String(tab).replace(/'/g,"''")+"'!"+range}
 async function values(id,range){var d=await gjson(SH+id+"/values/"+encodeURIComponent(range)+"?majorDimension=ROWS",null,"Reading the index sheet");return d.values||[]}
@@ -214,6 +229,7 @@ function merge(ai,auto){
    long summaries that were emptied in the sheet); on a tie the newer source wins */
 function allAi(st,fix){var by={},order=[],arch=st.arch||{};fix=fix||function(l){return l};
   var lists=Object.keys(arch).sort(function(a,b){return (arch[a].name||"")<(arch[b].name||"")?-1:1}).map(function(k){return fix(arch[k].rows||[])});
+  var im=st.img||{};Object.keys(im).forEach(function(k){lists.unshift(fix(im[k].rows||[]))});
   lists.push(fix(st.ai||[]));
   lists.forEach(function(l){l.forEach(function(e){var o=by[e.id];if(!o)order.push(e.id);
     if(!o||strength(e)>strength(o)||(strength(e)===strength(o)&&(e.x||"").length>=(o.x||"").length))by[e.id]=e})});
@@ -233,7 +249,7 @@ function relinker(st,tally){var res=resolver(st);
 function build(st){var tally={gone:{},moved:{}},fix=relinker(st,tally);
   var m=merge(allAi(st,fix),fix(st.auto||[]));
   m.meta={v:3,sheetId:st.sheetId,modified:st.modified,fetched:st.fetched,count:m.entries.length,domains:m.domains,topics:m.topics,ai:m.counts.ai,rules:m.counts.rules,manual:m.counts.manual,
-    queue:m.queue.length,dups:m.log.ids.length,autoRows:st.autoRows,hasAuto:st.hasAuto,autoId:st.autoId||"",archives:Object.keys(st.arch||{}).length,
+    queue:m.queue.length,dups:m.log.ids.length,autoRows:st.autoRows,hasAuto:st.hasAuto,autoId:st.autoId||"",archives:Object.keys(st.arch||{}).length,images:Object.keys(st.img||{}).reduce(function(n,k){return n+((st.img[k].rows||[]).length)},0),
     relinked:Object.keys(tally.moved).length,binned:Object.keys(tally.gone).length,binAt:st.binAt||""};
   m.raw=st;return m}
 
@@ -245,15 +261,15 @@ function ensure(force){if(busy)return busy;busy=ensure1(force).finally(function(
 async function ensure1(force){
   var cur=await load();
   if(!force&&cur&&Date.now()-checkedAt()<10*60000)return cur;
-  var f=await findSheet(),af=await findAuto(false),arcs=await findArchives();
+  var f=await findSheet(),af=await findAuto(false),arcs=await findArchives(),imgs=[];try{imgs=await findImages()}catch(e){}
   try{localStorage.setItem(CK,String(Date.now()))}catch(e){}
-  var old=cur&&cur.raw,sig=[f.id,f.modifiedTime,af?af.id+":"+af.modifiedTime:"-"].concat(arcs.map(function(a){return a.id+":"+a.modifiedTime}).sort()).join("|");
+  var old=cur&&cur.raw,sig=[f.id,f.modifiedTime,af?af.id+":"+af.modifiedTime:"-"].concat(arcs.concat(imgs).map(function(a){return a.id+":"+a.modifiedTime}).sort()).join("|");
   if(old&&old.sig===sig&&force!=="full"){
     if(await scanBin(old,false)){await set(KEY,old);mem=build(old);try{window.dispatchEvent(new CustomEvent("posvault",{detail:mem.meta}))}catch(e){}}
     return mem}
   var tb=await tabs(f.id),has=function(n){return tb.some(function(t){return t.title===n})};
   if(!has(T_AI))throw new Error('The sheet "'+SHEET_NAME+'" has no "'+T_AI+'" tab.');
-  var st={v:4,sig:sig,sheetId:f.id,modified:f.modifiedTime,fetched:new Date().toISOString(),ai:[],auto:[],autoRows:0,autoId:af?af.id:"",hasAuto:!!af,hasQueue:has(T_QUEUE),arch:{},
+  var st={v:4,sig:sig,sheetId:f.id,modified:f.modifiedTime,fetched:new Date().toISOString(),ai:[],auto:[],autoRows:0,autoId:af?af.id:"",hasAuto:!!af,hasQueue:has(T_QUEUE),arch:{},img:{},
     moved:old&&old.moved||{},movedRows:old&&old.autoId===(af&&af.id)&&force!=="full"?old.movedRows||0:0,gone:old&&old.gone||{},binAt:old&&old.binAt||"",binFull:old&&old.binFull||""};
   (await wide(f.id,T_AI,"A2")).forEach(function(r){var e=entry(r,"ai");if(e)st.ai.push(e)});
   /* archives never change once written: re-read one only when Drive says it changed */
@@ -262,6 +278,12 @@ async function ensure1(force){
     var at=await tabs(a.id),t=(at.filter(function(x){return /^Index/.test(x.title)})[0]||at[0]||{}).title;if(!t)continue;
     var rows=[];(await wide(a.id,t,"A2")).forEach(function(r){var e=entry(r,"ai");if(e)rows.push(e)});
     st.arch[a.id]={name:a.name,modified:a.modifiedTime,rows:rows}}
+  /* image sheets: the live one changes often, archives never */
+  for(var j=0;j<imgs.length;j++){var g=imgs[j],had=old&&old.img&&old.img[g.id];
+    if(had&&had.modified===g.modifiedTime&&force!=="full"){st.img[g.id]=had;continue}
+    var it=(await tabs(g.id)).filter(function(x){return /^Images/.test(x.title)}),irows=[];
+    for(var k=0;k<it.length;k++)(await values(g.id,a1(it[k].title,"A2:I"))).forEach(function(r){var e=imgEntry(r);if(e)irows.push(e)});
+    st.img[g.id]={name:g.name,modified:g.modifiedTime,rows:irows}}
   if(af){
     var same=old&&old.autoId===af.id,keep=same&&force!=="full"&&old.autoRows>0?old.autoRows:0;
     if(keep){ /* the last row already on the phone must still be where it was; if not, read the whole tab again */
@@ -404,6 +426,7 @@ function ruleWords(e,src){src=src||" "+nq(e.t+" "+e.x+" "+e.d+" "+(e.kw||""))+" 
   var m,txt=String(e.x||"")+" "+String(e.t||"");DT.lastIndex=0;DT2.lastIndex=0;
   while((m=DT.exec(txt))){var mo=+m[2],y=+m[3];if(y<100)y+=2000;if(mo>=1&&mo<=12&&y>=2000&&y<=2035){put(MON[mo-1]+" "+y);put(String(y))}}
   while((m=DT2.exec(txt))){put(m[1].toLowerCase()+" "+m[2]);put(m[2])}
+  if(e.ft==="image"&&(m=/^(\d{4})-(\d\d)/.exec(String(e.m||"")))&&+m[2]>=1&&+m[2]<=12){put(MON[+m[2]-1]+" "+m[1]);put(m[1])}
   if(/[\u0980-\u09FF]/.test(txt)||set.assamese)put("assamese");
   return out.join(" ")}
 var hays=new WeakMap();
@@ -525,5 +548,5 @@ window.PosVault={unmove:unmove,find:find,figures:figures,warm:warm,driveSearch:d
   /* {file id: status} for every Gemini row, sheet and archives (vault-scan.js uses it so archived files count as done) */
   aiStatus:function(){var o={};if(mem&&mem.raw)allAi(mem.raw).forEach(function(e){o[e.id]=e.st||"reviewed"});return o},
   g:{token:token,gfetch:gfetch,gjson:gjson,fail:fail,findSheet:findSheet,findAuto:findAuto,values:values,tabs:tabs,a1:a1,sleep:sleep,API:API,SH:SH},
-  _:{entry:entry,merge:merge,build:build,scanBin:scanBin,nq:nq,skel:skel,ruleWords:ruleWords,wide:wide,use:function(st){mem=build(st);return mem}}};
+  _:{entry:entry,imgEntry:imgEntry,merge:merge,build:build,scanBin:scanBin,nq:nq,skel:skel,ruleWords:ruleWords,wide:wide,use:function(st){mem=build(st);return mem}}};
 })();
