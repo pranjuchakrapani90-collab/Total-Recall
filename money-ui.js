@@ -262,14 +262,17 @@ function breakup(book,real,date,time){const N=M.names(),less=real<book,gap=r2(Ma
 /* ---------- YONO statement ---------- */
 function loadXlsx(){return window.XLSX?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";s.onload=res;s.onerror=()=>rej(new Error("couldn't load the spreadsheet reader (are you online?)"));document.head.appendChild(s);});}
 const PW_KEY="money-yono-pw";
-const savedPw=()=>{try{return localStorage.getItem(PW_KEY)||"";}catch(e){return "";}};
+/* 6 Dec 2026: the statement password is no longer kept on the phone (anyone holding an unlocked phone could read it);
+   a copy saved by an older version is wiped here. It is asked each time and used only in memory. */
+try{localStorage.removeItem(PW_KEY);}catch(e){}
+const savedPw=()=>"";
 /* the encrypted file's two inner streams, or null if the file isn't password-protected */
 function encStreams(buf){if(!(buf[0]===0xd0&&buf[1]===0xcf&&buf[2]===0x11&&buf[3]===0xe0))return null;
   try{const c=XLSX.CFB.read(buf,{type:"array"}),info=XLSX.CFB.find(c,"EncryptionInfo"),pkg=XLSX.CFB.find(c,"EncryptedPackage");
     return info&&pkg?{info:info.content,pkg:pkg.content}:null;}catch(e){return null;}}
 function askPw(name,wrong){return new Promise(res=>{let done=false;const fin=v=>{if(!done){done=true;res(v);}};
   I.form({title:"Statement password",note:(wrong?"That password didn't open it. ":"")+name+" is locked with a password (SBI sets this; it's usually given in the SMS or e-mail that came with the statement). It's used only on this phone to open the file.",
-    fields:[{k:"pw",label:"Password",type:"password",value:""},{k:"keep",label:"Remember on this phone",type:"select",value:savedPw()?"y":"n",options:[["y","Yes, don't ask again"],["n","No, ask every time"]]}],ok:"Open",
+    fields:[{k:"pw",label:"Password",type:"password",value:""}],ok:"Open",
     onSubmit:v=>{if(!v.pw)return "Enter the password.";fin(v);}});
   const d=$("invForm");if(d){d.addEventListener("close",()=>setTimeout(()=>fin(null),0));d.addEventListener("cancel",()=>setTimeout(()=>fin(null),0));}});}
 async function openWorkbook(f){const buf=new Uint8Array(await f.arrayBuffer());
@@ -279,13 +282,12 @@ async function openWorkbook(f){const buf=new Uint8Array(await f.arrayBuffer());
     catch(e){if(!/password|encrypt/i.test(e.message))throw e;}}
   /* password-protected: try the remembered password first, then ask */
   let pw=savedPw(),wrong=false;
-  for(;;){let keep=null;if(!pw){const a=await askPw(f.name,wrong);if(!a)throw new Error("not opened (no password given).");pw=a.pw;keep=a.keep;}
+  for(;;){if(!pw){const a=await askPw(f.name,wrong);if(!a)throw new Error("not opened (no password given).");pw=a.pw;}
     $("st").textContent="Unlocking "+f.name+"… (a few seconds)";await new Promise(r=>setTimeout(r,30));
     try{const wb=enc?XLSX.read(await OfficeDecrypt.decrypt(enc.info,enc.pkg,pw),{type:"array",cellDates:true}):XLSX.read(buf,{type:"array",cellDates:true,password:pw});
-      try{if(keep==="y")localStorage.setItem(PW_KEY,pw);else if(keep==="n")localStorage.removeItem(PW_KEY);}catch(e){}
       return wb;}
     catch(e){if(!/wrong password|password|encrypt|decrypt|operation/i.test(e.message+" "+e.name))throw e;
-      if(pw===savedPw())try{localStorage.removeItem(PW_KEY);}catch(x){}pw="";wrong=true;}}}
+      pw="";wrong=true;}}}
 function pickYono(){const i=document.createElement("input");i.type="file";i.accept=".xls,.xlsx,.csv,.txt,.htm,.html,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv";
   i.onchange=async()=>{const f=i.files&&i.files[0];if(!f)return;$("st").textContent="Reading "+f.name+"…";
     try{await loadXlsx();const wb=await openWorkbook(f);$("st").textContent="Reading "+f.name+"…";

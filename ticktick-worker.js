@@ -32,17 +32,31 @@ async function vaultExists(env,code){
     if(await env.SYNC_KV.get('vault:'+await sha(c))!==null)return true;
     if(await env.SYNC_KV.get(await kvName(c))!==null)return true;}
   return false;}
+/* Wrong-code lockout (6 Dec 2026): after FAIL_MAX *different* wrong codes from one IP address within FAIL_WINDOW
+   seconds, that address is refused for the rest of the window, so the sync code can't be guessed by trying many codes.
+   The same wrong code repeated (an old phone still holding a changed code) counts once, so it can't lock you out.
+   Only a new wrong code writes to KV (KV's free plan allows 1,000 writes a day); a correct code costs one read. */
+const FAIL_MAX=10,FAIL_WINDOW=3600;
+const failKey=request=>'auth:fail:'+(request.headers.get('CF-Connecting-IP')||'unknown');
+async function failList(env,request){if(!env.SYNC_KV)return [];try{const v=JSON.parse(await env.SYNC_KV.get(failKey(request))||'[]');return Array.isArray(v)?v:[];}catch(e){return [];}}
+async function failCount(env,request){return (await failList(env,request)).length;}
+async function noteFail(env,request,hash){if(!env.SYNC_KV)return;try{const l=await failList(env,request),h=String(hash).slice(0,16);
+  if(l.indexOf(h)>=0)return;l.push(h);await env.SYNC_KV.put(failKey(request),JSON.stringify(l),{expirationTtl:FAIL_WINDOW});}catch(e){}}
+/* compares two equal-length hex hashes without stopping at the first difference */
+function sameHash(a,b){a=String(a||'');b=String(b||'');if(a.length!==b.length||!a.length)return false;
+  let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;}
 /* null when allowed, else the error Response */
 async function requireOwner(request,env,origin){
   const deny=async(msg,st)=>{await new Promise(r=>setTimeout(r,400));return new Response(JSON.stringify({error:msg,auth:false}),{status:st||401,headers:{...corsHeaders(origin),'Content-Type':'application/json'}});};
+  if(await failCount(env,request)>=FAIL_MAX)return deny('Locked: too many wrong sync codes from this network. Try again in an hour.',429);
   const key=String(request.headers.get('X-Pranju-Key')||'').trim();
   if(key.length<8)return deny('Locked: turn on ☁ Sync on this device with your Pranju OS sync code.');
   const mine=await sha('owner|'+key);
   let owner=await ownerHash(env);
   if(!owner){ // first use after the lock: enrol only a code that already owns a sync vault
-    if(!env.SYNC_KV||!(await vaultExists(env,key)))return deny('Locked: this sync code is not the owner code.',403);
+    if(!env.SYNC_KV||!(await vaultExists(env,key))){await noteFail(env,request,mine);return deny('Locked: this sync code is not the owner code.',403);}
     await env.SYNC_KV.put('auth:owner',mine);ownerCache=owner=mine;}
-  if(mine!==owner)return deny('Locked: this sync code is not the owner code.',403);
+  if(!sameHash(mine,owner)){await noteFail(env,request,mine);return deny('Locked: this sync code is not the owner code.',403);}
   const sc=request.headers.get('X-Total-Recall-Sync');
   if(sc!==null){const c=String(sc).trim();if(c!==key&&c.indexOf(key+'#')!==0)return deny('That sync slot does not belong to this code.',403);}
   return null;}

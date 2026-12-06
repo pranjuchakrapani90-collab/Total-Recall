@@ -69,3 +69,9 @@ Every Worker route except GPSLogger's `mode=live-log` now requires header `X-Pra
 `pos-guard.js` (loaded first on every page) adds it automatically from the code saved under ☁ Sync.
 The first time your code reaches the Worker it becomes the owner code (only a code that already has a sync vault can claim it).
 To pin it explicitly or change it later, add a Worker secret `OWNER_CODE` with your sync code.
+
+## Wrong-code lockout (6 Dec 2026)
+
+After 10 *different* wrong sync codes from one network within an hour, the Worker refuses that network for the rest of the hour
+(HTTP 429), so the code can't be guessed by trying many codes. The same wrong code repeated (an old phone that still holds
+a changed code) counts only once. Your other networks (e.g. mobile data) are not affected.

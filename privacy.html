@@ -1,8 +1,8 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pranju OS · Privacy</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pranju OS · Privacy</title>
 <style>body{font:16px/1.6 system-ui,sans-serif;max-width:640px;margin:0 auto;padding:24px 16px;color:#1c1b19;background:#fff}h1{font-size:22px}</style></head><body>
 <h1>Pranju OS — privacy</h1>
 <p>Pranju OS is a personal app used only by its owner, Pranju Chakrapani.</p>
-<p>When Google Drive is connected, the app uses the <code>drive.file</code> permission to save and read only the files it creates itself (Travel Studio GPS days and memory photos) in the owner's own Google Drive. It cannot see any other file in the Drive.</p>
+<p>When Google Drive is connected, the app uses the full <code>drive</code> permission (since 1 Nov 2026). It needs this to back up Pranju OS, to save Travel Studio GPS days and memory photos, and to read and tidy the owner's own document vault (finding and removing duplicate copies). The Google connection is held on the owner's private Cloudflare Worker, which answers only requests carrying the owner's sync code; it is never stored on a phone.</p>
 <p>No data is sold, shared or shown to anyone else. The connection can be removed at any time from Travel Studio (Disconnect) or from the Google Account's security settings.</p>
 <p>Contact: pranjuchakrapani90@gmail.com</p>
 </body></html>

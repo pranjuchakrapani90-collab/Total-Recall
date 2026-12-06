@@ -46,8 +46,8 @@ f=R.read({name:'x.pdf'},'Minutes of the weekly gathering held at the hall where 
 ok(!f.needs&&f.doc_type==='other'&&f.confidence==='low','readable but unknown type is kept as a record, not sent to review');
 f=R.read({name:'k.pdf'},'To,\nThe Manager\nSub: KYC update, Aadhaar 1234 5678 9012, PAN ABCDE1234F, A/c No: 30123456789\nSir, kindly update. Yours faithfully');
 ok(!/1234 5678 9012|ABCDE1234F|30123456789/.test(JSON.stringify(f)),'Aadhaar, PAN and account numbers never reach the index');
-f=R.readSheet({name:'Daily Non Com Report.xlsx'},[{title:'MAIN',rows:137,cols:15,sample:[['Non communicating smart meters'],['Sl','Consumer No','Meter No','Feeder'],[1,'130000018948','X1','11 kV Testpur Feeder']]},{title:'21.09.2026',rows:7,cols:15,sample:[]}]);
-ok(f.doc_type==='report'&&/2 tabs: "MAIN" \(137 rows in grid\)/.test(f.summary)&&f.consumer_nos[0]==='130000018948','spreadsheet');
+f=R.readSheet({name:'Daily Non Com Report.xlsx'},[{title:'MAIN',rows:137,cols:15,sample:[['Non communicating smart meters'],['Sl','Consumer No','Meter No','Feeder'],[1,'130000000104','X1','11 kV Testpur Feeder']]},{title:'21.09.2026',rows:7,cols:15,sample:[]}]);
+ok(f.doc_type==='report'&&/2 tabs: "MAIN" \(137 rows in grid\)/.test(f.summary)&&f.consumer_nos[0]==='130000000104','spreadsheet');
 ok(R.toRow({id:'A',name:'a.pdf',type:'pdf'},f).length===26,'26 columns');
 f=R.readSheet({name:'Estimate Register'},[{title:'Register',rows:50,cols:5,sample:[['Sl No','Estimate title','Location / feeder','Remarks'],[1,'LT extension','11 kV Testpur feeder','PS Theft case, CCTV, From DTO']]}]);
 ok(f.doc_type==='register'&&f.places.join()==='11 kV Testpur feeder','sheet named register is a register; no junk places from loose cells');
@@ -59,7 +59,7 @@ ok(f.memo_nos[0]==='APDCL/CGM (Audit)/Audit Programme/2019/22/Part-II/312','memo
 ok(f.memo_nos.includes('SDE/SESD/APDCL/CAR/E-2/2026/4496')&&f.memo_nos.includes('SDE/SESD/T-9/2026'),'"No-" in front and "/Dated" behind are dropped: '+f.memo_nos.join(' | '));
 ok(f.amounts.join('|')==='Rs 1.44 cr|Rs 68,000.00','crore kept, stray "Rs 1" dropped: '+f.amounts.join('|'));
 ok(f.doc_type==='office order'&&f.date==='17-09-2026','office order with its date');
-f=R.read({name:'bill.pdf',modified:'2026-10-26T00:00:00Z'},'ELECTRICITY BILL Bill Number: 3003049 Bill Date : 25-10-2029 Consumer Number: 129010338402 Net Bill Amount Rs. 2025 Due Date: 30-10-2026 Units Consumed 10');
+f=R.read({name:'bill.pdf',modified:'2026-10-26T00:00:00Z'},'ELECTRICITY BILL Bill Number: 3003049 Bill Date : 25-10-2029 Consumer Number: 129000000103 Net Bill Amount Rs. 2025 Due Date: 30-10-2026 Units Consumed 10');
 ok(f.date==='','a date later than the file itself is not trusted: "'+f.date+'"');
 f=R.read({name:'list.pdf'},'Consumer No Consumer Name Address Pole No Pole Seq Actual DTR Indexed By Previous Status\n129000012345 RAM Address Mobile No Village Namgaon Meter No 55 Address Present Status report of indexing progress');
 ok(!f.places.some(p=>/No$|Status|Mobile/.test(p))&&f.places.includes('Namgaon'),'table headings are not places: '+f.places.join(' | '));
