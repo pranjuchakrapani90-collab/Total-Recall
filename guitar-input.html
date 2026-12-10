@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'"><script src="pos-guard.js"></script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1c1b19">
+<title>Guitar Input · Guitar Studio</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script src="drive.js?v=20261210"></script>
+<style>
+:root{--bg:#f6f5f1;--paper:#fff;--ink:#1c1b19;--muted:#6b6a64;--faint:#9a978e;--line:#e6e3db;--acc:#4f46e5;--acc-soft:#eef0ff;--good:#15803d;--good-soft:#ecf7ef;--bad:#b91c1c;--bad-soft:#fdecec;--warn:#b45309;
+  --body:system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color-scheme:light}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--body)}
+header{padding:18px 16px 14px}
+.hin,.wrap{max-width:720px;margin:0 auto}
+.backlink{font-size:13px;text-decoration:none;color:var(--acc)}
+.eyebrow{font:600 11px/1 var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-top:14px}
+h1{font:720 clamp(28px,7vw,38px)/1.05 var(--body);margin:6px 0 6px}
+header p{margin:0;color:var(--muted);font-size:14px}
+.wrap{padding:8px 16px 60px;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:0 1px 2px #1c1b190a,0 4px 14px #1c1b190a}
+.card h2{font:700 13px/1 var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 12px;display:flex;align-items:center;gap:8px}
+.card h2 .n{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--acc);color:#fff;font-size:11px;letter-spacing:0}
+.card.off{opacity:.55}
+p{margin:0 0 10px}.tnote{font-size:13px;color:var(--muted)}
+button,select{font:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:10px;padding:9px 14px;font-weight:600}
+button.pri{background:var(--ink);color:#fff;border-color:var(--ink)}
+button.rec{background:var(--bad);color:#fff;border-color:var(--bad)}
+button:disabled{opacity:.4;cursor:default}
+select{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;color:var(--ink);max-width:100%}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.meter{flex:1;min-width:140px;height:10px;border-radius:6px;background:#f0eee8;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--good);transition:width .08s}
+.meter i.hot{background:var(--bad)}
+.ok{color:var(--good)}.bad{color:var(--bad)}.warnt{color:var(--warn)}
+.pill{display:inline-block;font:600 12px var(--body);padding:3px 9px;border-radius:999px;background:var(--bg);color:var(--muted)}
+.pill.g{background:var(--good-soft);color:var(--good)}.pill.r{background:var(--bad-soft);color:var(--bad)}
+/* tuner */
+.tuner{text-align:center;padding:6px 0 2px}
+.tnote-big{font:760 64px/1 var(--body);letter-spacing:-.02em}
+.tnote-big sub{font-size:22px;font-weight:600;color:var(--muted);vertical-align:baseline;margin-left:2px}
+.tnote-big.in{color:var(--good)}
+.thz{font:500 13px var(--mono);color:var(--muted);margin-top:4px;min-height:1.4em}
+.dial{position:relative;height:46px;margin:14px 4px 4px}
+.dial .scale{position:absolute;left:0;right:0;top:20px;height:2px;background:var(--line)}
+.dial .tick{position:absolute;top:12px;width:1px;height:18px;background:#d6d2c8}
+.dial .tick.c{top:6px;height:30px;width:2px;background:var(--good)}
+.dial .zone{position:absolute;top:8px;height:26px;background:var(--good-soft);border-radius:6px}
+.dial .needle{position:absolute;top:2px;width:4px;height:38px;border-radius:2px;background:var(--ink);transform:translateX(-2px);transition:left .12s,background .12s}
+.dial .needle.in{background:var(--good)}
+.dial .lab{position:absolute;top:36px;font:500 11px var(--mono);color:var(--faint);transform:translateX(-50%)}
+.cents{font:650 15px var(--mono);margin-top:14px;min-height:1.4em}
+.strings{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:12px}
+.strings span{text-align:center;border:1px solid var(--line);border-radius:10px;padding:6px 0;font:650 14px var(--body);color:var(--muted)}
+.strings span small{display:block;font:500 10px var(--body);color:var(--faint)}
+.strings span.on{border-color:var(--acc);color:var(--acc);background:var(--acc-soft)}
+.strings span.on.in{border-color:var(--good);color:var(--good);background:var(--good-soft)}
+/* sound check */
+.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.choices button{font-weight:550;text-align:left}
+.res{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--bg);font-size:14px}
+pre{white-space:pre-wrap;font:12px/1.45 var(--mono);background:var(--bg);border-radius:10px;padding:10px;margin:8px 0}
+/* recorder */
+.rtime{font:700 26px var(--mono);min-width:5ch}
+.rtime.live{color:var(--bad)}
+.take{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.take audio{width:100%;margin:6px 0}
+.take input{width:100%;font:inherit;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)}
+ul.recs{list-style:none;margin:10px 0 0;padding:0}
+ul.recs li{display:flex;justify-content:space-between;gap:10px;align-items:center;border-top:1px solid var(--line);padding:9px 0;font-size:14px}
+ul.recs li small{display:block;color:var(--muted);font-size:12px}
+ul.recs a{color:var(--acc);font-weight:600;text-decoration:none;white-space:nowrap}
+details summary{cursor:pointer;color:var(--muted);font-size:13px}
+</style>
+</head><body>
+<header><div class="hin">
+  <a class="backlink" href="studio.html">← Guitar Studio</a>
+  <div class="eyebrow">Strydom AU01 · USB-C</div>
+  <h1>Guitar Input</h1>
+  <p>Plug the guitar into the phone with a USB-C cable, turn the guitar on, and connect it here. Then tune up, check you can still hear Guitar Studio, and record takes.</p>
+</div></header>
+<main class="wrap">
+
+<section class="card" id="cConn">
+  <h2><span class="n">1</span>Connect the guitar</h2>
+  <div id="connBody"></div>
+</section>
+
+<section class="card off" id="cTune">
+  <h2><span class="n">2</span>Tuner</h2>
+  <div class="tuner">
+    <div class="tnote-big" id="tNote">–</div>
+    <div class="thz" id="tHz">Connect the guitar first</div>
+    <div class="dial" id="dial"></div>
+    <div class="cents" id="tCents"></div>
+  </div>
+  <div class="strings" id="strings"></div>
+  <p class="tnote" style="margin-top:12px">Turn the AU01's tone to Clean and pick one open string at a time. Green means within 5 cents.</p>
+</section>
+
+<section class="card off" id="cCheck">
+  <h2><span class="n">3</span>Sound check</h2>
+  <p>With the guitar connected, can you still hear Guitar Studio? Put on whatever you practise with, tap Play, and say where you heard the click and the three notes.</p>
+  <div class="row"><button type="button" class="pri" id="scPlay">▶ Play test sound</button><span class="tnote">Sound route: <b id="scRoute">standard</b></span></div>
+  <div class="choices" id="scChoices" hidden>
+    <button type="button" data-heard="earphones">🎧 In my earphones</button>
+    <button type="button" data-heard="speaker">📱 From the phone speaker</button>
+    <button type="button" data-heard="guitar">🎸 In headphones on the guitar</button>
+    <button type="button" data-heard="none">🔇 Didn't hear it</button>
+  </div>
+  <div class="res" id="scRes" hidden></div>
+  <details style="margin-top:10px"><summary>Details for Claude</summary><pre id="diag"></pre><button type="button" id="copyDiag">Copy details</button></details>
+</section>
+
+<section class="card off" id="cRec">
+  <h2><span class="n">4</span>Record</h2>
+  <p>Records straight from the guitar's USB output, with no room noise. Save a take to Google Drive to keep it and compare later.</p>
+  <div class="row"><button type="button" class="rec" id="recBtn">● Record</button><span class="rtime" id="recTime">0:00</span><div class="meter"><i id="recMeter"></i></div></div>
+  <div class="take" id="take" hidden>
+    <audio id="takeAudio" controls></audio>
+    <input id="takeName" aria-label="Name for this take">
+    <div class="row"><button type="button" class="pri" id="saveDrive">☁ Save to Drive</button><button type="button" id="dlTake">⬇ Download</button><button type="button" id="dropTake">Discard</button></div>
+    <p class="tnote" id="takeMsg"></p>
+  </div>
+  <ul class="recs" id="recs"></ul>
+</section>
+
+</main>
+<script>
+"use strict";
+/* Guitar Input (10 Dec 2026): Strydom AU01 (Enya E-SP1) over USB-C OTG as a sound input.
+   Step 1 of bringing listening back to Guitar Studio: pick the USB input, tune, check that the page's sound is still
+   heard while the input is open (Android can switch to call-style audio), and record takes to Google Drive. */
+const $=id=>document.getElementById(id);
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
+const NOTE=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
+const OPEN=[{m:40,n:"E",s:"6th"},{m:45,n:"A",s:"5th"},{m:50,n:"D",s:"4th"},{m:55,n:"G",s:"3rd"},{m:59,n:"B",s:"2nd"},{m:64,n:"E",s:"1st"}];
+const GUITAR_RE=/usb|enya|strydom|au-?01|guitar|audio device|interface|codec/i;
+const BT_RE=/bluetooth|hands-?free|headset|airpods|buds|earphone|wireless/i;
+const G={ctx:null,stream:null,src:null,an:null,buf:null,devices:[],label:"",err:"",timer:0,level:-100,
+  sm:null,lastNote:null,rec:null,chunks:[],recT0:0,recTimer:0,take:null,route:LS.get("gsInRoute","standard"),outEl:null,outDest:null};
+
+function audioCtx(){
+  if(!G.ctx||G.ctx.state==="closed")G.ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:"interactive"});
+  G.ctx.resume().catch(()=>{});return G.ctx;}
+async function listDevices(){
+  try{const d=await navigator.mediaDevices.enumerateDevices();G.devices=d.filter(x=>x.kind==="audioinput"&&x.deviceId&&x.deviceId!=="default"&&x.deviceId!=="communications");}catch(e){G.devices=[];}
+  return G.devices;}
+function guessGuitar(){const d=G.devices.find(x=>GUITAR_RE.test(x.label||"")&&!BT_RE.test(x.label||""));return d?d.deviceId:"";}
+
+async function connect(deviceId){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){G.err="This browser can't open sound inputs. Open Pranju OS in Chrome.";renderConn();return;}
+  disconnect(true);
+  const audio={echoCancellation:false,noiseSuppression:false,autoGainControl:false};
+  if(deviceId)audio.deviceId={exact:deviceId};
+  try{G.stream=await navigator.mediaDevices.getUserMedia({audio});}
+  catch(e){G.err=e&&e.name==="NotAllowedError"?"Permission was refused. Allow the microphone for this site in Chrome's site settings (the guitar counts as a microphone), then try again."
+    :e&&e.name==="OverconstrainedError"?"That input is no longer there. Check the cable and that the guitar is on, then tap Find again.":"Couldn't open the input: "+(e&&e.message||e);renderConn();return;}
+  G.err="";await listDevices();
+  const tr=G.stream.getAudioTracks()[0];G.label=tr?tr.label:"";
+  const id=tr&&tr.getSettings?tr.getSettings().deviceId:"";
+  // first time, the labels only appear after permission: if we opened the default mic but a USB input exists, switch to it
+  if(!deviceId){const g=guessGuitar();if(g&&g!==id){LS.set("gsInputId",g);return connect(g);}}
+  if(id)LS.set("gsInputId",id);
+  tr.onended=()=>{G.err="The guitar input stopped. Check the cable and that the guitar is still on.";disconnect();};
+  const c=audioCtx();G.src=c.createMediaStreamSource(G.stream);G.an=c.createAnalyser();G.an.fftSize=4096;G.an.smoothingTimeConstant=0;
+  G.buf=new Float32Array(G.an.fftSize);G.src.connect(G.an);
+  G.sm=null;clearInterval(G.timer);G.timer=setInterval(tick,50);
+  renderConn();enable(true);diag();}
+function disconnect(silent){
+  clearInterval(G.timer);G.timer=0;
+  if(G.rec&&G.rec.state!=="inactive")try{G.rec.stop();}catch(e){}
+  try{G.stream&&G.stream.getTracks().forEach(t=>t.stop());}catch(e){}
+  try{G.src&&G.src.disconnect();}catch(e){}
+  G.stream=null;G.src=null;G.an=null;
+  if(!silent){renderConn();enable(false);clearTuner();}}
+const isGuitar=()=>GUITAR_RE.test(G.label)&&!BT_RE.test(G.label);
+function renderConn(){
+  const on=!!(G.stream&&G.stream.active),sel=on?(G.stream.getAudioTracks()[0].getSettings().deviceId||""):LS.get("gsInputId","");
+  const opts=G.devices.length?G.devices.map(d=>`<option value="${d.deviceId}"${d.deviceId===sel?" selected":""}>${esc(d.label||"Input")}${GUITAR_RE.test(d.label||"")&&!BT_RE.test(d.label||"")?" 🎸":""}</option>`).join(""):"";
+  const tr=on?G.stream.getAudioTracks()[0]:null,st=tr&&tr.getSettings?tr.getSettings():{};
+  $("connBody").innerHTML=`
+    ${on?`<p><span class="pill ${isGuitar()?"g":""}">${isGuitar()?"Guitar connected":"Input open"}</span> <b>${esc(G.label||"Input")}</b></p>
+      ${isGuitar()?"":`<p class="warnt">This doesn't look like the guitar${BT_RE.test(G.label)?" (it's your earphones' mic)":" (it may be the phone's own mic)"}. If the AU01 is plugged in and on, pick it below.</p>`}
+      <div class="row"><span class="tnote">Level</span><div class="meter"><i id="lvl"></i></div><span class="tnote" id="lvlDb"></span></div>
+      <p class="tnote">${st.sampleRate?st.sampleRate/1000+" kHz · ":""}${st.channelCount?st.channelCount+" channel"+(st.channelCount>1?"s":"")+" · ":""}echo cancelling and auto level off. Pick a string: the bar should move. If it hits red, turn the guitar's volume knob down.</p>`
+      :`<p>${G.devices.length?"Choose the guitar below and tap Connect.":"Tap Find the guitar. Chrome will ask to use the microphone: allow it. The guitar is treated as a microphone."}</p>`}
+    ${G.err?`<p class="bad">${esc(G.err)}</p>`:""}
+    <div class="row">${opts?`<select id="inSel" aria-label="Input">${opts}</select>`:""}
+      ${on?`<button type="button" id="disBtn">Disconnect</button>`:`<button type="button" class="pri" id="conBtn">${G.devices.length?"Connect":"Find the guitar"}</button>`}
+      ${G.devices.length?`<button type="button" id="refBtn">↻ Find again</button>`:""}</div>
+    ${!on&&G.devices.length&&!G.devices.some(d=>GUITAR_RE.test(d.label||""))?`<p class="tnote">No USB input listed. Check: cable firmly in both ends, the guitar switched on, and (on some Android phones) OTG turned on in Settings. Then tap Find again.</p>`:""}`;
+  const s=$("inSel");if(s)s.onchange=()=>{LS.set("gsInputId",s.value);if(G.stream)connect(s.value);};
+  const cb=$("conBtn");if(cb)cb.onclick=()=>connect(s?s.value:LS.get("gsInputId",""));
+  const db=$("disBtn");if(db)db.onclick=()=>disconnect();
+  const rb=$("refBtn");if(rb)rb.onclick=async()=>{await listDevices();const g=guessGuitar();if(g)LS.set("gsInputId",g);renderConn();};
+}
+function enable(on){["cTune","cCheck","cRec"].forEach(k=>$(k).classList.toggle("off",!on));$("recBtn").disabled=!on&&!(G.rec&&G.rec.state==="recording");}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ---------- pitch: YIN on the latest 4096 samples ---------- */
+function yin(b,sr){
+  const N=b.length>>1,minT=Math.floor(sr/1100),maxT=Math.min(N-1,Math.ceil(sr/65)),d=new Float32Array(maxT+1);
+  for(let t=minT;t<=maxT;t++){let s=0;for(let i=0;i<N;i++){const x=b[i]-b[i+t];s+=x*x;}d[t]=s;}
+  let run=0,best=-1;const cm=new Float32Array(maxT+1);
+  for(let t=1;t<=maxT;t++){if(t<minT){cm[t]=1;continue;}run+=d[t];cm[t]=run>0?d[t]*(t-minT+1)/run:1;}
+  for(let t=minT+1;t<maxT;t++){if(cm[t]<0.12){while(t+1<maxT&&cm[t+1]<cm[t])t++;best=t;break;}}
+  if(best<0){let m=1;for(let t=minT+1;t<maxT;t++)if(cm[t]<m){m=cm[t];best=t;}if(m>0.3)return null;}
+  const a=cm[best-1],c=cm[best],e=cm[best+1],den=a+e-2*c,sh=den?(a-e)/(2*den):0;
+  return {f:sr/(best+sh),clar:1-cm[best]};}
+function tick(){
+  if(!G.an)return;G.an.getFloatTimeDomainData(G.buf);
+  let s=0,pk=0;for(let i=0;i<G.buf.length;i++){const v=G.buf[i];s+=v*v;if(Math.abs(v)>pk)pk=Math.abs(v);}
+  const db=10*Math.log10(s/G.buf.length+1e-12);G.level=db;
+  const w=Math.max(0,Math.min(1,(db+70)/62))*100;
+  ["lvl","recMeter"].forEach(id=>{const el=$(id);if(el){el.style.width=w+"%";el.classList.toggle("hot",pk>0.97);}});
+  const ld=$("lvlDb");if(ld)ld.textContent=pk>0.97?"too loud":db>-62?"":"quiet";
+  if(db<-58){if(G.sm&&performance.now()-G.sm.at>900){G.sm=null;clearTuner(true);}return;}
+  const p=yin(G.buf,G.ctx.sampleRate);if(!p||p.clar<0.85||p.f<70||p.f>1100)return;
+  const midiF=69+12*Math.log2(p.f/440);
+  if(!G.sm||Math.abs(midiF-G.sm.m)>0.6)G.sm={m:midiF,f:p.f};else{G.sm.m+=(midiF-G.sm.m)*0.35;G.sm.f+=(p.f-G.sm.f)*0.35;}
+  G.sm.at=performance.now();showPitch(G.sm.m,G.sm.f);}
+function buildDial(){
+  let h=`<div class="zone" style="left:${50-5/50*50}%;width:${10/100*100}%"></div><div class="scale"></div>`;
+  for(let c=-50;c<=50;c+=10)h+=`<i class="tick${c===0?" c":""}" style="left:${(c+50)}%"></i>`;
+  [-50,-25,0,25,50].forEach(c=>h+=`<span class="lab" style="left:${c+50}%">${c>0?"+":""}${c}</span>`);
+  $("dial").innerHTML=h+`<i class="needle" id="needle" style="left:50%" hidden></i>`;
+  $("strings").innerHTML=OPEN.map((o,i)=>`<span data-s="${i}">${o.n}<small>${o.s}</small></span>`).join("");}
+function showPitch(m,f){
+  const r=Math.round(m),cents=Math.round((m-r)*100),inT=Math.abs(cents)<=5;
+  const n=$("tNote");n.innerHTML=`${NOTE[((r%12)+12)%12]}<sub>${Math.floor(r/12)-1}</sub>`;n.classList.toggle("in",inT);
+  $("tHz").textContent=f.toFixed(1)+" Hz";
+  const nd=$("needle");nd.hidden=false;nd.style.left=(Math.max(-50,Math.min(50,cents))+50)+"%";nd.classList.toggle("in",inT);
+  $("tCents").innerHTML=inT?`<span class="ok">In tune</span>`:`<span class="warnt">${Math.abs(cents)} cents ${cents<0?"flat · tighten":"sharp · loosen"}</span>`;
+  // nearest open string, if we're within a tone of it
+  let bi=-1,bd=9;OPEN.forEach((o,i)=>{const d=Math.abs(m-o.m);if(d<bd){bd=d;bi=i;}});
+  document.querySelectorAll("#strings span").forEach((el,i)=>{el.classList.toggle("on",i===bi&&bd<1.5);el.classList.toggle("in",i===bi&&bd<1.5&&inT&&r===OPEN[i].m);});}
+function clearTuner(keepNote){
+  if(!keepNote){$("tNote").textContent="–";$("tHz").textContent=G.stream?"Pick one string…":"Connect the guitar first";}
+  else $("tHz").textContent="Pick one string…";
+  $("tNote").classList.remove("in");$("tCents").textContent="";const nd=$("needle");if(nd)nd.hidden=true;
+  document.querySelectorAll("#strings span").forEach(el=>el.classList.remove("on","in"));}
+
+/* ---------- sound check ---------- */
+function outNode(){
+  const c=audioCtx();
+  if(G.route==="media player"){
+    if(!G.outDest||G.outDest.context!==c){G.outDest=c.createMediaStreamDestination();
+      if(!G.outEl){G.outEl=document.createElement("audio");G.outEl.setAttribute("playsinline","");G.outEl.autoplay=true;document.body.appendChild(G.outEl);}
+      G.outEl.srcObject=G.outDest.stream;}
+    G.outEl.play().catch(()=>{});return G.outDest;}
+  return c.destination;}
+function tone(f,t,d,v,type){const c=G.ctx,o=c.createOscillator(),g=c.createGain();o.type=type||"triangle";o.frequency.value=f;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+0.008);g.gain.exponentialRampToValueAtTime(0.0008,t+d);o.connect(g).connect(outNode());o.start(t);o.stop(t+d+0.05);}
+async function testSound(){
+  const c=audioCtx();try{await c.resume();}catch(e){}
+  const t=c.currentTime+0.25;tone(1800,t,0.06,0.6,"square");[261.63,329.63,392].forEach((f,i)=>tone(f,t+0.45+i*0.42,0.6,0.5));
+  $("scChoices").hidden=false;}
+function heard(where){
+  const res=$("scRes");res.hidden=false;const r=LS.get("gsInCheck",{});r[G.route]=where;r.input=G.label;r.at=new Date().toISOString();LS.set("gsInCheck",r);
+  const msg={
+    earphones:`<b class="ok">Good.</b> Guitar Studio's sound reaches your earphones with the guitar connected. With headphones in the guitar's jack for the guitar itself, you have everything Step 2 needs.`,
+    guitar:`<b class="ok">Best case.</b> The phone sends its sound to the guitar over the USB cable, so one pair of headphones in the guitar gives you both the guitar and Guitar Studio, mixed.`,
+    speaker:`<b class="warnt">It works, but through the phone speaker.</b> That's fine for scoring, because the guitar's input can't hear the room. If you'd rather use earphones, connect Bluetooth earphones and play the test again.`,
+    none:G.route==="standard"?`<b class="bad">Silent.</b> I've switched the sound route to <b>media player</b>. Tap Play test sound again.`
+      :`<b class="bad">Silent on both routes.</b> First check the phone's media volume and that it's not on silent. If it's still silent, open "Details for Claude" below, copy them and paste them to me.`}[where];
+  if(where==="none"&&G.route==="standard"){G.route="media player";LS.set("gsInRoute",G.route);$("scRoute").textContent=G.route;}
+  res.innerHTML=msg;diag();}
+function diag(){
+  const r=LS.get("gsInCheck",{}),tr=G.stream&&G.stream.getAudioTracks()[0],st=tr&&tr.getSettings?tr.getSettings():{};
+  $("diag").textContent=["UA: "+navigator.userAgent,"input: "+(G.label||"-")+(tr?` ${st.sampleRate||"?"}Hz ch${st.channelCount||"?"}`:" (closed)"),
+    "inputs: "+G.devices.map(d=>d.label||"?").join(" | "),
+    "sound: "+(G.ctx?`${G.ctx.state} ${G.ctx.sampleRate}Hz base ${(G.ctx.baseLatency||0).toFixed(3)} out ${(G.ctx.outputLatency||0).toFixed(3)}`:"none"),
+    "route: "+G.route,"heard: "+Object.entries(r).filter(([k])=>k==="standard"||k==="media player").map(([k,v])=>k+"="+v).join(", ")].join("\n");}
+
+/* ---------- recorder ---------- */
+function recMime(){for(const m of ["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg;codecs=opus"])if(window.MediaRecorder&&MediaRecorder.isTypeSupported(m))return m;return "";}
+const fmt=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
+function toggleRec(){
+  if(G.rec&&G.rec.state==="recording"){G.rec.stop();return;}
+  if(!G.stream){alert("Connect the guitar first.");return;}
+  if(!window.MediaRecorder){$("takeMsg").textContent="This browser can't record.";return;}
+  dropTake();const mime=recMime();G.chunks=[];
+  try{G.rec=new MediaRecorder(G.stream,mime?{mimeType:mime,audioBitsPerSecond:160000}:undefined);}catch(e){alert("Couldn't start recording: "+e.message);return;}
+  G.rec.ondataavailable=e=>{if(e.data&&e.data.size)G.chunks.push(e.data);};
+  G.rec.onstop=()=>{clearInterval(G.recTimer);const dur=(performance.now()-G.recT0)/1000;
+    const blob=new Blob(G.chunks,{type:G.rec.mimeType||mime||"audio/webm"});
+    $("recBtn").textContent="● Record";$("recTime").classList.remove("live");
+    if(blob.size<1000){$("takeMsg").textContent="Nothing was recorded.";return;}
+    const d=new Date(),ext=/mp4/.test(blob.type)?"m4a":/ogg/.test(blob.type)?"ogg":"webm";
+    G.take={blob,dur,ext,url:URL.createObjectURL(blob),at:d};
+    $("takeAudio").src=G.take.url;
+    $("takeName").value=`Guitar ${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")} ${String(d.getHours()).padStart(2,"0")}${String(d.getMinutes()).padStart(2,"0")}`;
+    $("take").hidden=false;$("takeMsg").textContent=`${fmt(dur)} · ${(blob.size/1048576).toFixed(1)} MB`;};
+  G.rec.start(1000);G.recT0=performance.now();$("recBtn").textContent="■ Stop";$("recTime").classList.add("live");
+  G.recTimer=setInterval(()=>{$("recTime").textContent=fmt((performance.now()-G.recT0)/1000);},250);}
+function dropTake(){if(G.take){URL.revokeObjectURL(G.take.url);G.take=null;}$("take").hidden=true;$("takeAudio").removeAttribute("src");$("recTime").textContent="0:00";$("takeMsg").textContent="";}
+function takeFile(){return (($("takeName").value||"Guitar take").replace(/[^\p{L}\p{N} ._-]/gu,"").trim()||"Guitar take")+"."+G.take.ext;}
+async function saveDrive(){
+  if(!G.take)return;const b=$("saveDrive"),m=$("takeMsg");
+  if(!window.PosDrive||!PosDrive.connected()){m.innerHTML=`Google Drive isn't connected on this phone. Connect it once from Travel Studio's settings, or use Download for now.`;return;}
+  b.disabled=true;m.textContent="Uploading…";
+  try{const name=takeFile(),f=await PosDrive.uploadSub("guitarRec","Guitar recordings",name,G.take.blob,{pos:"guitarRec",dur:String(Math.round(G.take.dur))});
+    const L=LS.get("gsInRecs",[]);L.unshift({id:f.id,name,dur:Math.round(G.take.dur),at:G.take.at.toISOString()});LS.set("gsInRecs",L.slice(0,50));
+    dropTake();renderRecs();m.textContent="";}
+  catch(e){m.innerHTML=`<span class="bad">Couldn't save: ${esc(e.message||e)}</span>. Try again, or use Download.`;}
+  finally{b.disabled=false;}}
+function download(){if(!G.take)return;const a=document.createElement("a");a.href=G.take.url;a.download=takeFile();document.body.appendChild(a);a.click();a.remove();}
+function renderRecs(){
+  const L=LS.get("gsInRecs",[]);
+  $("recs").innerHTML=L.length?L.map(r=>`<li><div>${esc(r.name)}<small>${new Date(r.at).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})} · ${fmt(r.dur)}</small></div><a href="${PosDrive.viewUrl(r.id)}" target="_blank" rel="noopener">Open in Drive ↗</a></li>`).join("")
+    :"";}
+
+/* ---------- wiring ---------- */
+$("scPlay").onclick=testSound;
+$("scChoices").onclick=e=>{const b=e.target.closest("[data-heard]");if(b)heard(b.dataset.heard);};
+$("copyDiag").onclick=()=>{diag();navigator.clipboard&&navigator.clipboard.writeText($("diag").textContent).then(()=>{$("copyDiag").textContent="Copied ✓";setTimeout(()=>$("copyDiag").textContent="Copy details",1500);});};
+$("recBtn").onclick=toggleRec;$("saveDrive").onclick=saveDrive;$("dlTake").onclick=download;$("dropTake").onclick=dropTake;
+$("scRoute").textContent=G.route;
+buildDial();enable(false);renderRecs();diag();
+(async()=>{await listDevices();renderConn();
+  // if permission was given before, labels are visible: reconnect to the guitar straight away when it's plugged in
+  if(G.devices.some(d=>d.label)){const g=LS.get("gsInputId","")&&G.devices.some(d=>d.deviceId===LS.get("gsInputId",""))?LS.get("gsInputId",""):guessGuitar();if(g)connect(g);}})();
+if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener("devicechange",async()=>{await listDevices();if(!G.stream){const g=guessGuitar();if(g)connect(g);else renderConn();}else renderConn();});
+document.addEventListener("visibilitychange",()=>{ // closing the input when you leave gives the phone its normal media sound back
+  if(document.hidden){if(!(G.rec&&G.rec.state==="recording")&&G.stream)disconnect();}
+  else if(!G.stream&&G.devices.some(d=>d.label)){const g=guessGuitar();if(g)connect(g);}});
+document.addEventListener("pointerdown",()=>{if(G.ctx&&G.ctx.state!=="running")G.ctx.resume().catch(()=>{});},{passive:true});
+</script>
+</body></html>
