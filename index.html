@@ -125,6 +125,8 @@ a.app.folder i{background:linear-gradient(150deg,#6d6af0 0%,#4f46e5 48%,#3c32c4 
 .travelStat,.travelPlayback,.travelFilesForDate{background:var(--tr-soft)}
 .taskReveal,.travelJourney,.travelMap{border-color:var(--tr-line)!important}
 @media(min-width:700px){.container,.trhin{max-width:760px}.launch .grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+/* Flash-card title auto-fit (11 Dec 2026): long task titles shrink to fit inside the card instead of running off it */
+#card,#completedCard{line-height:1.12;max-width:100%;padding:0 8px;overflow-wrap:anywhere;word-break:break-word;hyphens:auto}
 </style>
 </head><body>
 <header class="trh"><div class="trhin">
@@ -1494,6 +1496,28 @@ $("travelMapsKey").addEventListener("change",function(){if(this.value.trim()){$(
     var bp=s&&s.bp?Object.keys(s.bp).some(function(k){var r=s.bp[k];return r&&!r.del&&typeof r.ms==="number"&&day(new Date(r.ms))===T}):false;if(!bp)n++;
     b.hidden=!n;b.textContent=n?String(n):"";b.title=n?"Still to log today: "+(n===2?"weight and BP":bp?"weight":"BP"):""}
   mark();document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")mark()});window.addEventListener("pageshow",mark);
+})();
+</script>
+<script>
+/* Flash-card title auto-fit: shrink the font until the title fits the card face (keeps clear of the tag pill, counter and hint) */
+(function(){
+  function fit(el){
+    var face=el&&el.parentElement;if(!face)return;
+    el.style.fontSize='';
+    var H=face.clientHeight,W=face.clientWidth;if(!H||!W)return;
+    var other=0;Array.prototype.forEach.call(face.children,function(c){if(c===el)return;var cs=getComputedStyle(c);if(cs.position==='absolute'||cs.display==='none')return;other+=c.offsetHeight+parseFloat(cs.marginTop||0)+parseFloat(cs.marginBottom||0)});
+    var src=face.querySelector('.source');var pill=(src&&!src.classList.contains('hidden')&&getComputedStyle(src).display!=='none')?src.offsetHeight+16:0;
+    var avail=H-other-2*Math.max(pill,12),size=parseFloat(getComputedStyle(el).fontSize)||40,min=15;
+    while(size>min&&(el.scrollHeight>avail||el.scrollWidth>el.clientWidth+1)){size-=size>30?3:1.5;el.style.fontSize=size+'px'}
+  }
+  ['card','completedCard'].forEach(function(id){
+    var el=document.getElementById(id);if(!el)return;
+    var run=function(){requestAnimationFrame(function(){fit(el)})};
+    new MutationObserver(run).observe(el,{childList:true,characterData:true,subtree:true});
+    if(window.ResizeObserver)new ResizeObserver(run).observe(el.parentElement);
+    var src=el.parentElement.querySelector('.source');if(src)new MutationObserver(run).observe(src,{attributes:true,attributeFilter:['class'],childList:true});
+    window.addEventListener('resize',run);run();
+  });
 })();
 </script>
 </body></html>
