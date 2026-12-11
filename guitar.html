@@ -297,6 +297,7 @@ select,input[type=range],input[type=checkbox]{accent-color:var(--accent)}
 .progress i{background:var(--good)}
 .warn{color:#9a3412;background:#fff7ed;padding:10px 12px;border-radius:10px}
 
+.autonext{margin:0 0 8px;padding:8px 12px;border-radius:10px;background:var(--good-soft);color:var(--good);font-weight:600;font-size:14px}
 .howto{margin:0;font-size:13px;color:var(--muted);line-height:1.5}
 .howto b{color:var(--ink)}
 .best{display:inline-block;margin-left:4px;padding:1px 8px;border-radius:999px;background:var(--good-soft);color:#065f46;font-weight:600}
@@ -1905,7 +1906,7 @@ function testBtn(id){return scoreOn()?`<button type="button" class="tbtn" data-t
 function testPanel(id,key){
   const sc=today.scores&&today.scores[key];
   if(!scoreOn())return `<p class="howto"><b>▶ Play</b> in the bar at the bottom: the trainer plays it for you with the backing. Play along from the tab, and tap Done when it feels right.</p>`;
-  return `<p class="howto"><b>🎤 Play &amp; score</b>: after a count-in, play it on the guitar while Guitar Studio listens through the USB cable and checks every note${S.hearNotes?"; you hear the notes and backing at the same time":"; you hear only the click"}. The score is for you; Done is still your call.${sc?` <span class="best">Best so far: ${sc.best}% · last ${sc.last}% · ${sc.tries} ${sc.tries===1?"try":"tries"}</span>`:""}</p>
+  return `<p class="howto"><b>🎤 Play &amp; score</b>: after a count-in, play it on the guitar while Guitar Studio listens through the USB cable and checks every note${S.hearNotes?"; you hear the notes and backing at the same time":"; you hear only the click"}. 75% or more marks it done and moves you to the next step; below that, go again (or tap Done yourself).${sc?` <span class="best">Best so far: ${sc.best}% · last ${sc.last}% · ${sc.tries} ${sc.tries===1?"try":"tries"}</span>`:""}</p>
   <div class="tpanel" id="tp-${id}" hidden></div><div class="res" id="res-${id}"></div>`;
 }
 const gateOk=key=>true;
@@ -2620,6 +2621,15 @@ function finishTest(p){
   today.scores[key]={best:Math.max(r.score,prev?prev.best:0),last:r.score,tries:(prev?prev.tries:0)+1,passed:!!(prev&&prev.passed)||r.score>=S.pass};
   persistDay();lastResult[p.id]=r;render();paintResult(p.id,r,true);
   if(p.mute)noteMuted(p.id);releaseMic();
+  autoNext(p.id,r.score);
+}
+/* 75% or more marks the step done and moves on by itself (11 Dec 2026); below that you stay and go again */
+const AUTO_PASS=75;let autoT=0;
+function autoNext(id,score){
+  clearTimeout(autoT);if(score<AUTO_PASS)return;
+  const at=view,el=document.getElementById("res-"+id);
+  if(el)el.insertAdjacentHTML("afterbegin",`<p class="autonext">✓ ${score}% is a pass (${AUTO_PASS}%+). Moving to the next step in 3 s… <button type="button" class="linkb" data-stayhere="1">Stay here</button></p>`);
+  autoT=setTimeout(()=>{if(view!==at||play)return;const b=document.querySelector("#view .navf .play.big");if(b)b.click();},3000);
 }
 function stoppedEarly(p){
   const lv=p.live;if(!lv)return;const done=lv.st.filter(Boolean).length,ok=lv.st.filter(x=>x==="ok").length;
@@ -2636,7 +2646,7 @@ function paintResult(id,r,scroll){
   const el=document.getElementById("res-"+id);if(!el)return;
   const pass=r.score>=S.pass,wrong=r.res.filter(x=>x.st!=="ok"),probs=wrong.slice(0,6).map(x=>`line ${x.s} fret ${x.f} (${midiName(x.want)}): ${x.st==="miss"?"not heard":"heard "+midiName(x.heard)}`);
   const timing=r.cal?`timing ${r.avgDt>0?"+":""}${r.avgDt} ms on average`:`delay measured at ${r.delay} ms; tap Calibrate timing in Settings for stricter timing`;
-  el.innerHTML=`<div class="score ${pass?"pass":"fail"}"><b>${r.score}%</b><div><div class="sh">${r.score>=95?"Clean run 👏":r.score>=80?"Nearly there: tidy the red notes and go again.":"Slow it down and go again."}</div>
+  el.innerHTML=`<div class="score ${pass?"pass":"fail"}"><b>${r.score}%</b><div><div class="sh">${r.score>=95?"Clean run 👏":r.score>=75?"Passed. Tidy the red notes next time.":"Below 75%: slow it down and go again."}</div>
     <div class="sd">${r.ok} of ${r.total} notes right · ${r.bad} wrong · ${r.miss} missed${r.extra?` · ${r.extra} extra`:""} · ${timing}</div>
     ${probs.length?`<div class="sd">${probs.join(" · ")}${wrong.length>6?" …":""}</div>`:""}</div></div>
     <div class="strip">${r.res.map(x=>`<i class="${x.st}" title="${midiName(x.want)}"></i>`).join("")}</div>`;
@@ -2809,6 +2819,7 @@ document.addEventListener("click",e=>{
   if(e.target.closest("[data-resume]")){if(ctx)ctx.resume().catch(()=>{});return;}
   const wz=e.target.closest("[data-wiz]");if(wz){wiz(wz.dataset.wiz);return;}
   if(e.target.closest("[data-copydiag]")){const t=diagText();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{e.target.textContent="Copied";}).catch(()=>{const r=document.createRange(),pre=document.getElementById("diag");if(pre){r.selectNodeContents(pre);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);}});return;}
+  if(e.target.closest("[data-stayhere]")){clearTimeout(autoT);const n=document.querySelector(".autonext");if(n)n.remove();return;}
   const tb=e.target.closest("[data-test]");if(tb){const id=tb.dataset.test;if(play&&play.test&&play.id===id)stop();else startTest(id);return;}
   if(e.target.closest("[data-tuner]")){toggleTuner();return;}
   const pdfb=e.target.closest("[data-pdf]");if(pdfb){const t=pdfb.textContent;pdfb.textContent="Making PDF…";sessionPDF(pdfb.dataset.pdf).finally(()=>{pdfb.textContent=t;});return;}
