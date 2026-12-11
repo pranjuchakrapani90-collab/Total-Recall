@@ -1908,7 +1908,7 @@ const scoredId=m=>scoreOn()&&(m==="pos"||/^i\d+$/.test(m||""));
 function testPanel(id,key){
   const sc=today.scores&&today.scores[key];
   if(!scoreOn())return `<p class="howto"><b>▶ Play</b> in the bar at the bottom: the trainer plays it for you with the backing. Play along from the tab, and tap Done when it feels right.</p>`;
-  return `<p class="howto"><b>▶ Play &amp; score</b> (bottom bar): after a count-in, play it on the guitar while Guitar Studio listens through the USB cable and checks every note${S.hearNotes?"; you hear the notes and backing at the same time":"; you hear only the click"}. 75% or more marks it done and moves you to the next step; below that, go again (or tap Done yourself).${sc?` <span class="best">Best so far: ${sc.best}% · last ${sc.last}% · ${sc.tries} ${sc.tries===1?"try":"tries"}</span>`:""}</p>
+  return `<p class="howto"><b>▶ Play &amp; score</b> (bottom bar): after a count-in, play it on the guitar while Guitar Studio listens through the USB cable and checks every note${S.hearNotes?"; you hear the notes and backing at the same time":"; you hear only the click"}. ${S.pass}%${S.pass<100?" or more":""} marks it done and moves you to the next step; below that, it starts again by itself after the count-in (tap Stop to stop, or Done yourself).${sc?` <span class="best">Best so far: ${sc.best}% · last ${sc.last}% · ${sc.tries} ${sc.tries===1?"try":"tries"}</span>`:""}</p>
   <div class="tpanel" id="tp-${id}" hidden></div><div class="res" id="res-${id}"></div>`;
 }
 const gateOk=key=>true;
@@ -2640,15 +2640,19 @@ function finishTest(p){
   today.scores[key]={best:Math.max(r.score,prev?prev.best:0),last:r.score,tries:(prev?prev.tries:0)+1,passed:!!(prev&&prev.passed)||r.score>=S.pass};
   persistDay();lastResult[p.id]=r;render();paintResult(p.id,r,true);
   if(p.mute)noteMuted(p.id);releaseMic();
-  autoNext(p.id,r.score);
+  autoNext(p.id,r.score,r);
 }
-/* 75% or more marks the step done and moves on by itself (11 Dec 2026); below that you stay and go again */
-const AUTO_PASS=75;let autoT=0;
-function autoNext(id,score){
-  clearTimeout(autoT);if(score<AUTO_PASS)return;
-  const at=view,el=document.getElementById("res-"+id);
-  if(el)el.insertAdjacentHTML("afterbegin",`<p class="autonext">✓ ${score}% is a pass (${AUTO_PASS}%+). Moving to the next step in 3 s… <button type="button" class="linkb" data-stayhere="1">Stay here</button></p>`);
-  autoT=setTimeout(()=>{if(view!==at||play)return;const b=document.querySelector("#view .navf .play.big");if(b)b.click();},3000);
+/* The pass mark (Settings, 100% from 11 Dec 2026) marks the step done and moves on by itself;
+   below it, the same exercise starts again by itself after 3 s, with a count-in, until you pass or tap Stop */
+let autoT=0;
+function autoNext(id,score,r){
+  clearTimeout(autoT);const at=view,el=document.getElementById("res-"+id);
+  if(score>=S.pass){
+    if(el)el.insertAdjacentHTML("afterbegin",`<p class="autonext">✓ ${score}% is a pass (${S.pass}%${S.pass<100?"+":""}). Moving to the next step in 3 s… <button type="button" class="linkb" data-stayhere="1">Stay here</button></p>`);
+    autoT=setTimeout(()=>{if(view!==at||play)return;const b=document.querySelector("#view .navf .play.big");if(b)b.click();},3000);return;}
+  if(r&&r.ok+r.bad+(r.late||0)===0)return; // nothing heard at all: don't keep repeating to an empty room
+  if(el)el.insertAdjacentHTML("afterbegin",`<p class="autonext again">↻ Below ${S.pass}%. Same exercise again in 3 s, after the count-in clicks… <button type="button" class="linkb" data-stayhere="1">Stop</button></p>`);
+  autoT=setTimeout(()=>{if(view!==at||play)return;startTest(id);},3000);
 }
 function stoppedEarly(p){
   const lv=p.live;if(!lv)return;const done=lv.st.filter(Boolean).length,ok=lv.st.filter(x=>x==="ok").length;
@@ -2667,7 +2671,7 @@ function paintResult(id,r,scroll){
     probs=wrong.slice(0,6).map(x=>`line ${x.s} fret ${x.f} (${midiName(x.want)}): ${x.st==="miss"?"not heard":x.st==="late"?"right note, "+ms(x.dt):"heard "+midiName(x.heard)}`);
   const timing=(r.cal?`timing ${r.avgDt>0?"+":""}${r.avgDt} ms on average`:`delay measured at ${r.delay} ms; tap Calibrate timing in Settings for stricter timing`)
     +(Math.abs(r.drift||0)>=80?` · you drifted up to ${Math.abs(r.drift)} ms ${r.drift>0?"behind":"ahead of"} the beat`:"");
-  el.innerHTML=`<div class="score ${pass?"pass":"fail"}"><b>${r.score}%</b><div><div class="sh">${r.score>=95?"Clean run 👏":r.score>=75?"Passed. Tidy the red notes next time.":"Below 75%: slow it down and go again."}</div>
+  el.innerHTML=`<div class="score ${pass?"pass":"fail"}"><b>${r.score}%</b><div><div class="sh">${r.score>=100?"Clean run 👏":r.score>=S.pass?"Passed. Tidy the red notes next time.":`Below ${S.pass}%: going again.`}</div>
     <div class="sd">${r.ok} of ${r.total} notes right · ${r.bad} wrong${r.late?` · ${r.late} off time`:""} · ${r.miss} missed${r.extra?` · ${r.extra} extra`:""} · ${timing}</div>
     ${probs.length?`<div class="sd">${probs.join(" · ")}${wrong.length>6?" …":""}</div>`:""}</div></div>
     <div class="strip">${r.res.map(x=>`<i class="${x.st}" title="${midiName(x.want)}${x.st==="late"?" · "+ms(x.dt):""}"></i>`).join("")}</div>
@@ -2907,6 +2911,7 @@ function restartInNewFormat(old){
   let loaded={ds:{},st:null};try{loaded=await store.load();}catch(e){}
   sessions=loaded.ds||{};Object.values(sessions).forEach(normalize);
   if(loaded.st)Object.assign(S,loaded.st);
+  if(!S._pass100){S.pass=100;S._pass100=1;persistSettings();} // 11 Dec 2026: pass mark 100%
   if(S.gapV!==2){S.seqGap="space";S.gapV=2;persistSettings();}
   if(!S.goal3){if(!S.goalMin||S.goalMin===30)S.goalMin=45;S.goal3=1;persistSettings();} // 15 + 15 + 15 from 20 Oct 2026
   if(!S.goal60){S.goalMin=60;S.goal60=1;persistSettings();} // 30 + 30 from 22 Nov 2026: a full cycle a day
