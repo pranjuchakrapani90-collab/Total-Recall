@@ -239,6 +239,8 @@ details.more[open] > * + *{margin-top:10px}
 .lrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .warn{margin:0;font-size:13px;color:var(--bad)}
 .tuner{font-size:14px}
+.mytone{margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px}.mytone h4{margin:0 0 4px}
+.tonestrip{display:flex;flex-wrap:wrap;gap:3px;margin:6px 0}.tonestrip i{width:14px;height:14px;border-radius:3px;background:#e5e7eb;font:600 9px/14px var(--mono);text-align:center;color:#fff;font-style:normal}.tonestrip i.got{background:#7c3aed}.tonestrip i.near{background:#c4b5fd}
 .meter{display:inline-block;width:90px;height:8px;border-radius:4px;background:var(--bg);overflow:hidden;vertical-align:middle;margin-right:6px}
 .meter i{display:block;height:100%;background:var(--good)}
 .testrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
@@ -1680,6 +1682,7 @@ function scorePanel(){
     ${has?`<label class="chk" for="listen"><input type="checkbox" id="listen"${S.listen!==false?" checked":""}> Score me: the bottom bar's ▶ Play becomes ▶ Play &amp; score on the box and pattern steps</label>
     <label class="chk" for="hearNotes"><input type="checkbox" id="hearNotes"${S.hearNotes?" checked":""}> Play the notes and backing chords while I'm scored (off: click only)</label>
     <div class="lrow"><button type="button" data-calibrate="1">Calibrate timing</button><span class="tnote">Delay: <b id="latV">${S.latency!=null?Math.round(S.latency*1000)+" ms":"not calibrated yet"}</b></span></div>
+    ${toneHTML()}
     <p class="tnote" id="calStatus">With the guitar plugged in and what you practise with on your ears, tap Calibrate: listen to 4 clicks, then pick one note on each of the next 8. Redo it if you change earphones.</p>`
     :`<p class="tnote">Connect the guitar once on the <a href="guitar-input.html">Guitar Input</a> page (USB-C cable, then Find the guitar). After that, Play &amp; score appears here.</p>`}
     ${has?`<p class="tnote">Uses the input chosen on <a href="guitar-input.html">Guitar Input</a>. Plug in and turn on the guitar before scoring.</p>`:""}
@@ -2193,9 +2196,10 @@ function pluckBuf(m){const ck=m+"@"+ctx.sampleRate;if(cache[ck])return cache[ck]
   let p=0;for(let i=0;i<N;i++){const r=Math.random()*2-1;dl[i]=.6*r+.4*p;p=dl[i];}
   let x=0;for(let i=0;i<len;i++){const v=dl[x],nx=dl[(x+1)%N];dl[x]=.997*.5*(v+nx);d[i]=v;x=(x+1)%N;}
   return cache[ck]=buf;}
-function note(m,t,dur,gain=.55){const s=ctx.createBufferSource();s.buffer=pluckBuf(m);const g=ctx.createGain();
-  const rel=Math.min(Math.max(dur*.95,.05),1.45); // fade before the 1.8 s sound runs out, so slow long notes never end with a click
-  g.gain.setValueAtTime(Math.max(0.0001,gain*(S.vNotes!=null?S.vNotes:0.22)),t);g.gain.setTargetAtTime(0,t+rel,.04);s.connect(g).connect(outNode());s.start(t);s.stop(t+Math.min(1.8,rel+.3));}
+function note(m,t,dur,gain=.55){const s=ctx.createBufferSource(),my=myToneFor(m);let room=1.8;
+  if(my){s.buffer=my.buf;s.playbackRate.value=my.rate;room=my.buf.duration/my.rate;gain*=0.9;}else s.buffer=pluckBuf(m);const g=ctx.createGain();
+  const rel=Math.min(Math.max(dur*.95,.05),Math.max(.05,room-.35)); // fade before the 1.8 s sound runs out, so slow long notes never end with a click
+  g.gain.setValueAtTime(Math.max(0.0001,gain*(S.vNotes!=null?S.vNotes:0.22)),t);g.gain.setTargetAtTime(0,t+rel,.04);s.connect(g).connect(outNode());s.start(t);s.stop(t+Math.min(room,rel+.3));}
 function click(t,a){ // wood-block style click: two tones plus a tick of noise
   const V=(S.vClick!=null?S.vClick:1)*(a?1:0.75);if(V<=0.001)return;const out=drumBus();
   [[a?1900:1500,0.7],[a?2850:2250,0.25]].forEach(([f,pk])=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type="sine";o.frequency.value=f;
@@ -2732,6 +2736,64 @@ async function wiz(cmd){
   S.audioMode="keep";persistSettings();stopListening();
   wizShow(`Your phone wouldn't play the page's sound in any of the three ways while the microphone was on. Two more things to try: choose a different <b>Microphone</b> above (for example the phone's own mic instead of the earbud) and run this again, or use wired earphones. Copy the details below and paste them to me in Claude so I can look at your phone's setup.`,true);
 }
+/* ===================== My guitar's tone (11 Dec 2026) =====================
+   Pluck single notes through the USB input; Guitar Studio keeps a clean 1.6 s recording of each pitch on this phone
+   (IndexedDB, not synced) and plays the guide notes with them: the nearest recorded note, retuned to the pitch needed. */
+const TONE={smp:{},bufs:{}}; // smp[midi]={m,sr,len,q,pcm:Int16Array}
+const toneDB=()=>new Promise((res,rej)=>{const r=indexedDB.open("gs-tone",1);r.onupgradeneeded=()=>r.result.createObjectStore("s",{keyPath:"m"});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});
+async function toneLoad(){try{const db=await toneDB();await new Promise(res=>{const q=db.transaction("s").objectStore("s").getAll();q.onsuccess=()=>{(q.result||[]).forEach(x=>TONE.smp[x.m]=x);res();};q.onerror=res;});}catch(e){}}
+async function toneSave(x){try{const db=await toneDB();db.transaction("s","readwrite").objectStore("s").put(x);}catch(e){}}
+async function toneClear(){TONE.smp={};TONE.bufs={};try{const db=await toneDB();db.transaction("s","readwrite").objectStore("s").clear();}catch(e){}}
+function myToneFor(m){
+  if(S.myTone===false||!ctx)return null;let best=null;
+  for(const k in TONE.smp){const d=Number(k)-m,a=Math.abs(d);if(a>7)continue; // more than a 5th away sounds unnatural: use the built-in pluck
+    if(!best||a<best.a||(a===best.a&&d<0))best={k,a};}
+  if(!best)return null;const x=TONE.smp[best.k],ck=best.k+"@"+ctx.sampleRate;
+  if(!TONE.bufs[ck]){const b=ctx.createBuffer(1,x.len,x.sr),d=b.getChannelData(0);for(let i=0;i<x.len;i++)d[i]=x.pcm[i]/32767;TONE.bufs[ck]=b;}
+  return {buf:TONE.bufs[ck],rate:Math.pow(2,(m-x.m)/12)};
+}
+const TONE_LO=40,TONE_HI=76; // E2 (open 6th string) to E5 (12th fret, 1st string)
+function toneCover(){let c=0;for(let m=TONE_LO;m<=TONE_HI;m++)if(Object.keys(TONE.smp).some(k=>Math.abs(k-m)<=2))c++;return c;}
+function toneHTML(){const n=Object.keys(TONE.smp).length,cov=toneCover(),all=TONE_HI-TONE_LO+1;
+  let chips="";for(let m=TONE_LO;m<=TONE_HI;m++){const has=!!TONE.smp[m],near=!has&&Object.keys(TONE.smp).some(k=>Math.abs(k-m)<=2);
+    chips+=`<i class="${has?"got":near?"near":""}" title="${midiName(m)}" data-tm="${m}">${NOTE[m%12].length<2&&has?NOTE[m%12]:""}</i>`;}
+  return `<div class="mytone"><h4>🎸 My guitar's tone</h4>
+    <p class="tnote">${n?`${n} notes recorded · ${cov} of ${all} pitches covered.`:"Not recorded yet: guide notes use the built-in pluck."} Tap a square to hear that note. Guide notes use your recording when one is within a 5th of the note; otherwise the built-in pluck.</p>
+    <div class="tonestrip" id="toneStrip">${chips}</div>
+    <div class="lrow"><button type="button" id="toneBtn" data-tonerec="1">${toneRec?"Stop recording":n?"Record more notes":"Record my guitar's tone"}</button>
+      ${n?`<button type="button" class="linkb" data-toneclear="1">Clear</button><label class="chk" for="myTone"><input type="checkbox" id="myTone"${S.myTone!==false?" checked":""}> Use it for guide notes</label>`:""}</div>
+    <p class="tnote" id="toneMsg">${toneRec?"Recording: pluck one note, let it ring about 2 s, then the next.":"Plug in the guitar, tap Record, then pluck single notes and let each ring about 2 seconds: each string open, at the 5th fret and at the 10th fret is enough (18 notes). Keep the guitar's own tone and volume as you practise."}</p>
+  </div>`;}
+let toneRec=null;
+async function toggleToneRec(){
+  if(toneRec){clearInterval(toneRec.iv);toneRec=null;stopListening();refreshTone();return;}
+  if(!await ensureListening()){const m=document.getElementById("toneMsg");if(m)m.textContent=L.error;return;}
+  L.notes=[];toneRec={iv:0,seen:new Set(),wait:[]};refreshTone();
+  const LEN=Math.round(1.6*L.sr),MIN=Math.round(0.9*L.sr);
+  toneRec.iv=setInterval(()=>{if(!toneRec)return;
+    L.notes.forEach(n=>{if(toneRec.seen.has(n))return;toneRec.seen.add(n);if(!n.legato&&n.midi>=TONE_LO-2&&n.midi<=TONE_HI+5)toneRec.wait.push(n);});
+    toneRec.wait=toneRec.wait.filter(n=>{
+      const st=Math.round((n.t-(L.toOut||0))*L.sr)-Math.round(0.004*L.sr);
+      const next=L.notes.find(o=>o.t>n.t+0.02&&!o.legato),end=Math.min(st+LEN,next?Math.round((next.t-(L.toOut||0))*L.sr)-Math.round(0.01*L.sr):st+LEN);
+      if(L.head<end)return true;                 // still ringing: wait
+      if(L.head-st>RS-L.hop)return false;        // waited too long, overwritten
+      const len=end-st;if(len<MIN){toneSay(`${midiName(n.midi)}: next note came too soon, let it ring longer.`);return false;}
+      const p=yinAt(st+Math.round(0.06*L.sr));if(!p||p.clar<0.88||Math.round(69+12*Math.log2(p.f/440))!==n.midi){toneSay(`${midiName(n.midi)}: not clean enough, pluck it again.`);return false;}
+      const raw=new Float32Array(len);let pk=0;for(let i=0;i<len;i++){const v=L.ring[(st+i)%RS];raw[i]=v;pk=Math.max(pk,Math.abs(v));}
+      if(pk>0.985){toneSay(`${midiName(n.midi)}: too loud (clipping). Turn the guitar volume down a little.`);return false;}
+      if(pk<0.01)return false;
+      const fade=Math.round(0.08*L.sr),pcm=new Int16Array(len),gN=0.8/pk;
+      for(let i=0;i<len;i++){let v=raw[i]*gN;if(i<16)v*=i/16;if(i>len-fade)v*=(len-i)/fade;pcm[i]=Math.round(v*32767);}
+      const q=len/L.sr+p.clar,old=TONE.smp[n.midi];
+      if(!old||q>=old.q-0.05){const x={m:n.midi,sr:L.sr,len,q,pcm};TONE.smp[n.midi]=x;Object.keys(TONE.bufs).forEach(k=>{if(k.startsWith(n.midi+"@"))delete TONE.bufs[k];});toneSave(x);}
+      toneSay(`✓ ${midiName(n.midi)} recorded.`);paintToneStrip();return false;});
+  },150);
+}
+function toneSay(t){const m=document.getElementById("toneMsg");if(m)m.textContent=t;}
+function paintToneStrip(){const el=document.querySelector(".mytone");if(!el)return;const msg=document.getElementById("toneMsg"),keep=msg&&toneRec?msg.textContent:null;
+  el.outerHTML=toneHTML();if(keep)toneSay(keep);}
+function refreshTone(){paintToneStrip();}
+
 let tunerTimer=null;
 async function toggleTuner(){
   const out=document.getElementById("tuner"),btn=document.getElementById("tunerBtn");
@@ -2848,6 +2910,9 @@ document.addEventListener("click",e=>{
   if(e.target.closest("[data-stayhere]")){clearTimeout(autoT);const n=document.querySelector(".autonext");if(n)n.remove();return;}
   const tb=e.target.closest("[data-test]");if(tb){const id=tb.dataset.test;if(play&&play.test&&play.id===id)stop();else startTest(id);return;}
   if(e.target.closest("[data-tuner]")){toggleTuner();return;}
+  if(e.target.closest("[data-tonerec]")){toggleToneRec();return;}
+  {const c=e.target.closest("[data-tm]");if(c){const c2=audioCtx();c2.resume&&c2.resume();note(Number(c.dataset.tm),c2.currentTime+0.05,1.2);return;}}
+  if(e.target.closest("[data-toneclear]")){if(toneRec)toggleToneRec();toneClear().then(refreshTone);return;}
   const pdfb=e.target.closest("[data-pdf]");if(pdfb){const t=pdfb.textContent;pdfb.textContent="Making PDF…";sessionPDF(pdfb.dataset.pdf).finally(()=>{pdfb.textContent=t;});return;}
   if(e.target.closest("[data-syncnow]")){cloudSync();return;}
   if(e.target.closest("[data-syncoff]")){turnOffSync();return;}
@@ -2865,7 +2930,7 @@ document.addEventListener("change",e=>{
   const t=e.target;
   if(view==="write"&&wHandleChange(t))return;
   if(t.id==="key"){S.keyPc=Number(t.value);persistSettings();render();}
-  else if(["click","loop","countin","chords","guide","hearNotes","drums"].includes(t.id)){S[t.id]=t.checked;persistSettings();}
+  else if(["click","loop","countin","chords","guide","hearNotes","drums","myTone"].includes(t.id)){S[t.id]=t.checked;persistSettings();}
   else if(t.id==="listen"){S.listen=t.checked;persistSettings();render();}
   else if(t.id==="pass"){S.pass=Number(t.value);persistSettings();}
   else if(t.id==="seqGap"){S.seqGap=t.value;persistSettings();Object.keys(barSel).forEach(k=>delete barSel[k]);setTimeout(render,0);}
@@ -2907,7 +2972,7 @@ function restartInNewFormat(old){
 }
 /* ===================== Boot ===================== */
 (async()=>{
-  store=await initStore();
+  store=await initStore();await toneLoad();
   let loaded={ds:{},st:null};try{loaded=await store.load();}catch(e){}
   sessions=loaded.ds||{};Object.values(sessions).forEach(normalize);
   if(loaded.st)Object.assign(S,loaded.st);
