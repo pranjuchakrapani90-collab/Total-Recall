@@ -1423,6 +1423,12 @@ $('travelCineBtn').addEventListener('click',function(){if(window.TravelCinema)Tr
 window.PeopleBridge={get db(){return db},save:save,render:render,esc:esc,get cards(){return cards},get idx(){return idx}};
 /* Delegation row under Today's Tasks cards (deleg-today.js): read-only view of the session and a signal on every card change */
 window.TRToday={state:function(){return {mode:mode,sub:sub,idx:idx,subIdx:subIdx,cards:cards,taskGroups:taskGroups}}};
+/* Task Recall Done / Delete (11 Dec 2026): take a task off the recall cards and move on to the next one */
+window.TRToday.drop=function(id){Object.keys(taskGroups||{}).forEach(function(k){taskGroups[k]=(taskGroups[k]||[]).filter(function(t){return !(t&&t.id===id)})});
+  if(mode==='resp'&&cards[idx]){var arr=taskGroups[cards[idx].key]||[];if(!arr.length){sub=false;subIdx=0;idx++}else if(subIdx>=arr.length)subIdx=arr.length-1}
+  Object.keys(taskGroups).forEach(function(k){if(!taskGroups[k].length)delete taskGroups[k]});renderResponsibilityTags();
+  var n={};Object.keys(taskGroups).forEach(function(k){(taskGroups[k]||[]).forEach(function(t){n[t.id]=1})});window.dispatchEvent(new CustomEvent('tr-today',{detail:{count:Object.keys(n).length}}));
+  if(mode==='resp')draw()};
 /* Responsibility Recall shows only today's tasks that are not yet delegated to anyone (Delegation store "deleg") */
 window.TRToday.refilter=function(){try{var D=JSON.parse(localStorage.getItem('deleg')||'{}')||{},A=D.assign||{};Object.keys(taskGroups||{}).forEach(function(k){taskGroups[k]=(taskGroups[k]||[]).filter(function(t){return !(t&&t.id&&A[t.id])});if(!taskGroups[k].length)delete taskGroups[k]});renderResponsibilityTags();var n={};Object.keys(taskGroups).forEach(function(k){(taskGroups[k]||[]).forEach(function(t){n[t.id]=1})});window.dispatchEvent(new CustomEvent('tr-today',{detail:{count:Object.keys(n).length}}))}catch(e){}};
 (function(){var core=loadTickTasks;loadTickTasks=async function(){var r=await core.apply(this,arguments);window.TRToday.refilter();return r}})();
@@ -1434,7 +1440,7 @@ window.TRToday.refilter=function(){try{var D=JSON.parse(localStorage.getItem('de
 <script src="travel-cinema.js?v=20261101a"></script>
 <script src="plan.js?v=20261122b"></script>
 <script src="wa-review.js?v=20261101a"></script>
-<script src="deleg-today.js?v=20261121h"></script>
+<script src="deleg-today.js?v=20261211a"></script>
 <script>
 /* home: the app grid. Badges from this phone's saved data; #resp, #people, #done, #ref open a tool, the back gesture returns. */
 (function(){"use strict";

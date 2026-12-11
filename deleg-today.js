@@ -39,6 +39,8 @@ css.textContent=".dlg{margin-top:14px;padding:12px;border:1px solid var(--tr-lin
 ".dlg .pc{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--g);background:#fff;color:var(--tr-ink,#1c1b19);border-radius:999px;padding:7px 12px;font:650 13px system-ui,sans-serif;cursor:pointer}"+
 ".dlg .pc i{width:8px;height:8px;border-radius:50%;background:var(--g)}.dlg .pc small{color:var(--tr-muted,#6b6a64);font-weight:600;font-size:11px}"+
 ".dlg .pc.on{background:var(--g);color:#fff}.dlg .pc.on i{background:#fff}.dlg .pc.on small{color:#ffffffcc}"+
+".dlg .dx{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}.dlg .dx button{border-radius:10px;padding:10px 8px;font:650 14px system-ui,sans-serif;cursor:pointer}"+
+".dlg .dx .dn{border:1.5px solid #0f766e;background:#ecfdf5;color:#0f766e}.dlg .dx .dl{border:1.5px solid #991b1b;background:#fef2f2;color:#991b1b}"+
 ".dlg .pc[hidden]{display:none}.dlg .dq{margin-top:9px}"+
 ".dlg .pc.add{border-style:dashed;border-color:#9a978e;color:#6b6a64}"+
 ".dlg .nw{display:grid;grid-template-columns:1fr 104px auto;gap:7px;margin-top:9px}.dlg .nw button{border:0;border-radius:10px;background:var(--tr-acc,#4f46e5);color:#fff;font:650 13px system-ui,sans-serif;padding:0 14px;cursor:pointer}"+
@@ -56,7 +58,8 @@ var adding=false,kwFor=null;
 function paint(){var c=current();if(!c){box.classList.add("hidden");return}
   box.classList.remove("hidden");var D=load(),t=c.task,a=D.assign[t.id],who=a&&D.people[a.p];
   var kw=a?a.k:(kwFor&&kwFor.id===t.id?kwFor.v:shortKw(t.title));
-  box.innerHTML='<div class="dh"><b>Delegate to</b><span class="now">'+(who?"→ "+esc(who.name):"")+'</span><a href="delegation.html">Delegation ▸</a></div>'+
+  box.innerHTML='<div class="dx"><button type="button" class="dn" data-dx="done">✓ Mark done</button><button type="button" class="dl" data-dx="del">🗑 Delete</button></div>'+
+    '<div class="dh"><b>Delegate to</b><span class="now">'+(who?"→ "+esc(who.name):"")+'</span><a href="delegation.html">Delegation ▸</a></div>'+
     '<input id="dlgKw" maxlength="40" placeholder="Keyword for the card" value="'+esc(kw)+'" aria-label="Keyword for the card">'+
     (function(){var off=people(D).filter(function(p){return p.off&&!(a&&a.p===p.id)}).length;return off?'<input id="dlgQ" type="search" class="dq" autocomplete="off" placeholder="Search a name — '+off+' more hidden (Samaguri etc.)" aria-label="Search people">':""})()+
     '<div class="pp">'+people(D).map(function(p){var g=(GROUPS[p.g]||GROUPS.other).c,n=pending(D,p.id),h=p.off&&!(a&&a.p===p.id);
@@ -64,6 +67,7 @@ function paint(){var c=current();if(!c){box.classList.add("hidden");return}
     '<button type="button" class="pc add" data-dadd="1">+ New</button></div>'+
     (adding?'<div class="nw"><input id="dlgName" placeholder="Name" autocomplete="off"><select id="dlgGrp"><option value="office">Office</option><option value="family">Family</option><option value="other">Other</option></select><button type="button" id="dlgGo">Add</button></div>':"");
   var q=$("dlgQ");if(q){q.oninput=function(){var v=q.value.trim().toLowerCase();box.querySelectorAll("[data-dp]").forEach(function(b){b.hidden=v?b.dataset.n.indexOf(v)<0:b.dataset.h==="1"})};q.onclick=function(e){e.stopPropagation()}}
+  box.querySelectorAll("[data-dx]").forEach(function(b){b.onclick=function(e){e.stopPropagation();finish(t,b.dataset.dx)}});
   var kwEl=$("dlgKw");
   kwEl.oninput=function(){kwFor={id:t.id,v:kwEl.value}};
   kwEl.onchange=function(){var D2=load(),a2=D2.assign[t.id];if(a2){a2.k=kwEl.value.trim()||shortKw(t.title);save(D2)}};
@@ -79,9 +83,28 @@ function give(t,tag,pid,forceOn){var D=load(),a=D.assign[t.id],kwEl=$("dlgKw"),k
   if(a&&a.p===pid&&!forceOn){delete D.assign[t.id];toast("Taken back from "+D.people[pid].name)}
   else{D.assign[t.id]={t:t.title,k:kw,p:pid,at:Date.now(),pr:tag||"",pj:t.projectId||""};D.people[pid].u=Date.now();toast("→ "+D.people[pid].name)}
   save(D);paint();summary();}
-var tt=0;function toast(m){var el=$("dlgToast");if(!el){el=document.createElement("div");el.id="dlgToast";
+/* Done / Delete straight from Task Recall (11 Dec 2026) — for tasks already done before delegation, or not needed at all.
+   Done = a plain tick: a repeating task moves to its next date, a one-off task closes. Delete = Abandon (off every daily
+   list, kept in the Abandoned list for the weekly review). Both can be undone from the toast for a few seconds. */
+function finish(t,kind){var P=window.PosTasks&&PosTasks.on()?PosTasks:null;
+  if(!P){alert("Done / Delete work once your tasks are in Pranju OS (Tasks page → Import from TickTick).");return}
+  if(kind==="del"&&!confirm("Delete this task?\n\n"+t.title+"\n\nIt goes to the Abandoned list (you can restore it from there)."))return;
+  var r,td=todayIST(),D=load(),a=D.assign[t.id],prevA=a?JSON.parse(JSON.stringify(a)):null;
+  try{r=P.act(t.id,kind==="del"?"abandon":"done")}catch(e){alert(e.message||String(e));return}
+  if(r&&r.reason==="closed"){toast("Already closed");}
+  /* if it was just given to someone on this card, the member's card shows the same outcome */
+  if(a){if(kind==="del"){a.s="abn";a.on=td}else if(r&&r.closed){a.s="fin";a.on=td}else{a.s="cont";a.on=td;a.d=td}save(D)}
+  if(window.TRToday&&TRToday.drop)TRToday.drop(t.id);summary();
+  var msg=kind==="del"?"Deleted · in Abandoned":(r&&r.closed?"Done · closed":(r&&r.next?"Done for today · next on "+r.next:"Done"));
+  toast(msg,function(){try{P.act(t.id,kind==="del"?"restore":"undo")}catch(e){}
+    var D2=load();if(prevA)D2.assign[t.id]=prevA;else delete D2.assign[t.id];save(D2);summary();
+    var s=$("startResp");if(s)s.click();toast("Undone · back in Task Recall")});}
+var tt=0;function toast(m,undo){var el=$("dlgToast");if(!el){el=document.createElement("div");el.id="dlgToast";
     el.style.cssText="position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#1c1b19;color:#fff;border-radius:999px;padding:10px 18px;font:600 14px system-ui,sans-serif;z-index:9999;box-shadow:0 6px 20px #0004;transition:opacity .3s;pointer-events:none";
-    document.body.appendChild(el)}el.textContent=m;el.style.opacity=1;clearTimeout(tt);tt=setTimeout(function(){el.style.opacity=0},1500);}
+    document.body.appendChild(el)}el.textContent=m;el.style.pointerEvents="none";if(typeof undo==="function"){var u=document.createElement("button");u.type="button";u.textContent="Undo";
+    u.style.cssText="margin-left:12px;border:0;background:none;color:#a5b4fc;font:700 14px system-ui,sans-serif;cursor:pointer;padding:0";
+    u.onclick=function(e){e.stopPropagation();el.style.opacity=0;el.style.pointerEvents="none";undo()};el.appendChild(u);el.style.pointerEvents="auto"}
+  el.style.opacity=1;clearTimeout(tt);tt=setTimeout(function(){el.style.opacity=0;el.style.pointerEvents="none"},undo?4500:1500);}
 
 /* ---------- Delegation as a sub-segment of Today's Tasks ---------- */
 function linkHtml(){var D=load(),m=0,n=0;Object.keys(D.people).forEach(function(id){var k=pending(D,id);if(k){m++;n+=k}});
