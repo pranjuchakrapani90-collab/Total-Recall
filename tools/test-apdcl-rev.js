@@ -74,7 +74,15 @@ const P=A.parsePenalty(pen,d.h);ok(P[2].date==='2026-03-08'||P[2].date==='2026-0
 ok(P[2].fDate==='2026-10-31','"10/31/2026" read as 31 Oct');
 const PM=A.penaltyMonths(P),nov=PM.find(x=>x.month==='2026-11');
 ok(nov.bills===2&&nov.theft===1&&nov.nonExisting===1,'Nov: 2 bills, 1 theft, 1 non-existing');
-ok(nov.adj===7547&&nov.left===16859&&nov.adjBills===1&&nov.unpaidBills===1,'adjusted to balance counts as realised; unpaid bill left in full');
+ok(nov.adj===7547&&nov.realised===0&&nov.awaiting===7547&&nov.left===16859&&nov.adjBills===1&&nov.unpaidBills===1,'adjusted to balance is not realised until recharged; unpaid bill left in full');
+/* the prepaid consumer recharges ₹5,000 after the bill and ₹200 before it: only the later one recovers the assessment */
+const RH=['Payment Date','Consumer No','Receipt No','Payment Mode','Paid Amount','Reference','Collector ID'];
+const rcS={name:'r',rows:[RH,['2026-11-10','045000000002','100100901','cash',200,'BBPS_X','ONLINE'],['2026-11-20','045000000002','100100919','cash',5000,'BBPS_Y','ONLINE'],['2026-11-21','045000000099','100100920','cash',300,'','40011251']]};
+d=A.detect([rcS],'smartPrepaidRechargeReport.xls');ok(d&&d.kind==='recharge','smart prepaid recharge report recognised');
+const RC=A.parseRecharge(rcS,d.h),RM=A.rechargeMonths(RC);ok(RM[0].n===3&&RM[0].online===5200&&RM[0].counter===300&&RM[0].consumers===2,'recharges by month: online vs counter');
+const nov2=A.penaltyMonths(P,RC).find(x=>x.month==='2026-11');ok(nov2.rech===5000&&nov2.realised===5000&&nov2.awaiting===2547,'recharge after the bill recovers ₹5,000 of the adjusted ₹7,547; the earlier ₹200 does not');
+const PC=A.penaltyCash(P,[{no:'045000000012',bill:'3005649',date:'2026-11-05',amt:3000,type:'ASSESSMENT BILL'}],RC),pcN=PC.find(x=>x.month==='2026-11');
+ok(pcN.older===3000&&pcN.rech===5000&&pcN.total===8000,'cash basis: Nov receipt for an older bill + recharge recovery');
 const MA=A.matchAssessment(mrr,P);ok(MA.matched===1&&MA.units===600,'MRR assessment units = detected − recorded on the bill');
 
 /* ---- billing status dues ---- */
@@ -101,5 +109,13 @@ const NH=['SL No','Consumer No','Consumer Name','Consumer Address','Category Cod
 const nb={name:'n',rows:[NH,['1','129000100906','K','B','46','','','-98896.22','N/A','0','24/07/2026'],['2','129000059456','M','P','46','','','-15000','02/07/2026','300','02/07/2026']]};
 d=A.detect([nb],'Smart_Negative_Balance_consumer_list.csv');ok(d&&d.kind==='negbal','negative balance list recognised');
 const NS=A.summariseNegbal(A.parseNegbal(nb,d.h));ok(NS.n===2&&near(NS.amt,113896.22)&&NS.age['never recharged'].n===1&&NS.age['0–30 days'].n===1,'negative balance ageing (dd/mm/yyyy)');
+
+/* ---- field register archive ---- */
+const FR=A.summariseField(A.rowsAsObjects([['ID','Timestamp','Activity','ConsumerNo','Outcome','Amount','ByName','Unauth'],['R1','2026-11-20 11:24:38','Theft / raid inspection','UA045-26-0002','Direct hooking','','Nishant Gupta','Y'],['R2','2026-11-21 10:00:00','Bill / arrear collection','045000000003','Paid full',2500,'Nur Injamam','']]),
+  A.rowsAsObjects([['CaseID','Type','Status','BillNo','BillAmount'],['C1','Direct hooking','','',''],['C2','Bypass','Bill made','3005647',10707]]),
+  A.rowsAsObjects([['ID','Timestamp','ConsumerNo','SystemDTR','ActualDTR','ConnFound','Irregularity','ByName','Unauth'],['S1','2026-11-20 12:00:10','045000000003','548','548','Connected here','','A',''],['S2','2026-11-21 12:00:10','045000000003','548','2033','Connected here','','A',''],['S3','2026-11-21 12:00:10','UA045-26-0001','548','548','Consumer not found','Direct hooking','B','Y']]));
+ok(FR.revenue.n===2&&FR.revenue.amount===2500&&FR.revenue.unauth===1,'field register: revenue activities and amount collected');
+ok(FR.cases.n===2&&FR.cases.byStatus.Detected===1&&FR.cases.billed===1,'field register: cases by status');
+ok(FR.survey.consumers===2&&FR.survey.otherDtr===1&&FR.survey.notFound===1&&FR.survey.irregular===1,'field register: survey keeps the latest visit per consumer');
 
 console.log(bad?bad+' FAILED':'all passed');process.exit(bad?1:0);

@@ -87,7 +87,7 @@ td.dl{text-align:right}
   <div id="err" class="err" hidden></div>
   <div id="out"></div>
 </main>
-<script src="apdcl-rev.js?v=20261211a"></script>
+<script src="apdcl-rev.js?v=20261211b"></script>
 <script>
 "use strict";
 /* APDCL Studio · the SDE's own revenue studio (11 Dec 2026).
@@ -96,7 +96,7 @@ td.dl{text-align:right}
    they are large, and they are only needed for the downloadable lists. */
 const A=window.ApdclRev,U=A.util,KEY="apdcl-rev",LOCAL="apdcl-rev-local";
 const $=id=>document.getElementById(id);
-const TABS=[["home","Overview"],["be","BE"],["cons","Consumers"],["dues","Dues now"],["assess","Assessment"],["coll","Collection"],["prepaid","Prepaid"],["dtr","DTRs"],["up","Upload"]];
+const TABS=[["home","Overview"],["be","BE"],["cons","Consumers"],["dues","Dues now"],["assess","Assessment"],["coll","Collection"],["prepaid","Prepaid"],["dtr","DTRs"],["field","Field"],["up","Upload"]];
 
 /* ---------- storage ---------- */
 function load(){let x=null;try{x=JSON.parse(localStorage.getItem(KEY)||"null");}catch(e){}x=x&&typeof x==="object"?x:{};
@@ -160,6 +160,8 @@ async function take(d,sheets,file){const x=load(),set=settings(x),sh=sheets[d.sh
     await iput("penalty",old);stamp(x,"penalty",file,add+" new, "+upd+" updated");save(x);log("  "+bills.length+" bills: "+add+" new, "+upd+" updated");await recomputeLocal();}
   else if(d.kind==="coll"){const rs=A.parseColl(sh,d.h),old=(await iget("coll"))||{};let add=0;rs.forEach(r=>{if(!old[r.key])add++;old[r.key]=r;});
     await iput("coll",old);stamp(x,"coll",file,add+" new receipts");save(x);log("  "+rs.length+" receipts ("+add+" new)");await recomputeLocal();}
+  else if(d.kind==="recharge"){const rs=A.parseRecharge(sh,d.h),old=(await iget("recharge"))||{};let add=0;rs.forEach(r=>{if(!old[r.key])add++;old[r.key]=r;});
+    await iput("recharge",old);stamp(x,"recharge",file,add+" new recharges");save(x);log("  "+rs.length+" recharges ("+add+" new)");await recomputeLocal();}
   else if(d.kind==="mis"){const rs=A.parseMis(sh,d.h),old=(await iget("mis"))||{};rs.forEach(r=>old[r.key]=r);await iput("mis",old);
     stamp(x,"mis",file,rs.length+" rows");save(x);log("  "+rs.length+" collector-days");await recomputeLocal();}
   else if(d.kind==="negbal"){const nb=A.parseNegbal(sh,d.h);await iput("negbal",nb);x.negbal=A.summariseNegbal(nb,set);stamp(x,"negbal",file,"as on "+dmy(nb.asOf));save(x);
@@ -174,13 +176,46 @@ async function recomputeMonth(m){const x=load(),set=settings(x),cons=await iget(
   const mrr={month:m,consumers:cons},sum=A.summariseMrr(mrr,set,mt),bills=Object.values((await iget("penalty"))||{});
   const ma=A.matchAssessment(mrr,bills);x.months[m]=Object.assign({},x.months[m],{mrr:sum,match:{matched:ma.matched,units:ma.units,noBill:ma.noBill.length,unmatched:ma.unmatched.length,penaltyBills:bills.length}});save(x);}
 async function recomputeLocal(){const L=local();for(const m of (L.mrr||[]))await recomputeMonth(m);
-  const x=load(),set=settings(x),bills=Object.values((await iget("penalty"))||{}),coll=Object.values((await iget("coll"))||{}),mis=Object.values((await iget("mis"))||{});
-  if(bills.length)x.penalty=A.penaltyMonths(bills);if(coll.length)x.coll=A.collMonths(coll);
+  const x=load(),set=settings(x),bills=Object.values((await iget("penalty"))||{}),coll=Object.values((await iget("coll"))||{}),mis=Object.values((await iget("mis"))||{}),rc=Object.values((await iget("recharge"))||{});
+  if(bills.length){x.penalty=A.penaltyMonths(bills,rc);x.penaltyCash=A.penaltyCash(bills,coll,rc);x.rechKnown=rc.length>0;}
+  if(coll.length)x.coll=A.collMonths(coll);if(rc.length)x.recharge=A.rechargeMonths(rc);
   if(mis.length){const M={};mis.forEach(r=>{const k=r.date.slice(0,7),o=M[k]||(M[k]={month:k,total:0,days:{},by:{}});o.total+=r.total;o.days[r.date]=1;o.by[r.collector]=(o.by[r.collector]||0)+r.total;});
     x.mis=Object.values(M).map(o=>({month:o.month,total:U.r2(o.total),days:Object.keys(o.days).length,by:o.by})).sort((a,b)=>a.month<b.month?1:-1);}
   const bps=await iget("bps");if(bps){const lastM=(L.mrr||[]).slice(-1)[0],cons=lastM?await iget("mrr:"+lastM):null,types={};if(cons)cons.forEach(c=>types[c.no]=c.type);
     x.bps=A.summariseBps(bps,set,cons?types:null,coll);x.bps.mrrMonth=lastM||"";}
   save(x);}
+
+/* ---------- BESD Online Field Register import ----------
+   The register (stopped 5 Dec 2026) kept its data in a Google Sheet in this Drive. Pranju OS's Drive connection
+   (the Worker hands out a short-lived Google token) lets this page read it straight from Google. */
+const REG_ID="1weEJxK-UBW_f7UQwSyCIPVwC1IO9R79x1XhnJnqOntU",REG_NAME="BESD Online Field Register — Database";
+function wbase(){let u=null;try{u=localStorage.getItem("totalRecallTickTickUrl");}catch(e){}return u||window.TOTAL_RECALL_TICKTICK_URL||"https://total-recall-ticktick.pranjuchakrapani90.workers.dev";}
+async function gtoken(){const u=wbase(),r=await fetch(u+(u.includes("?")?"&":"?")+"mode=drive&op=token",{cache:"no-store"});let d={};try{d=await r.json();}catch(e){}
+  if(!r.ok||d.error){if(d.code==="not_connected")throw new Error("Pranju OS isn't connected to Google Drive. Connect it from Database › Drive Sync, then try again.");throw new Error(d.error||"Couldn't get Google access (HTTP "+r.status+")");}return d.token;}
+async function gget(url,tk){for(let i=0;i<4;i++){const r=await fetch(url,{headers:{Authorization:"Bearer "+tk}});if(r.ok)return r.json();
+    if((r.status===429||r.status>=500)&&i<3){await new Promise(s=>setTimeout(s,1500*(i+1)));continue;}let m="";try{m=(await r.json()).error.message;}catch(e){}const e=new Error("Google said HTTP "+r.status+(m?": "+m:""));e.status=r.status;throw e;}}
+async function importRegister(){logLines=[];$("err").hidden=true;const btn=$("reg");if(btn)btn.disabled=true;
+  try{log("Connecting to Google…");const tk=await gtoken();let id=REG_ID;
+    try{await gget("https://sheets.googleapis.com/v4/spreadsheets/"+id+"?fields=properties.title",tk);}
+    catch(e){if(e.status!==404&&e.status!==403)throw e;const q="name='"+REG_NAME+"' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false";
+      const f=((await gget("https://www.googleapis.com/drive/v3/files?pageSize=1&fields=files(id)&q="+encodeURIComponent(q),tk)).files||[])[0];if(!f)throw new Error('No sheet named "'+REG_NAME+'" in your Drive.');id=f.id;}
+    const tab=async(name,cols)=>{log("Reading "+name+"…");const d=await gget("https://sheets.googleapis.com/v4/spreadsheets/"+id+"/values/"+encodeURIComponent(name+"!A:"+cols)+"?majorDimension=ROWS",tk);return {name:name,rows:d.values||[]};};
+    const x=load(),set=settings(x),note=[];
+    const pb=await tab("PenaltyBills","AE"),ph=A.header(pb.rows,["Consumer Number","Mal-Practice Type","Bill No"]);
+    if(ph){const bills=A.parsePenalty(pb,ph),old=(await iget("penalty"))||{};let add=0;bills.forEach(b=>{if(!old[b.bill]){old[b.bill]=b;add++;}else if(!x.uploads.penalty)old[b.bill]=b;});await iput("penalty",old);note.push(bills.length+" bills");log("  "+bills.length+" penalty bills ("+add+" new here)");}
+    const co=await tab("Collections","S"),ch=A.header(co.rows,["Payment Date","Consumer No","Receipt No","Bill Type","Cashier Id"]);
+    if(ch){const rs=A.parseColl(co,ch),old=(await iget("coll"))||{};let add=0;rs.forEach(r=>{if(!old[r.key]){old[r.key]=r;add++;}});await iput("coll",old);note.push(rs.length+" receipts");log("  "+rs.length+" collection receipts ("+add+" new here)");}
+    const rc=await tab("Recharges","I"),rh=A.header(rc.rows,["Payment Date","Consumer No","Receipt No","Collector ID"]);
+    if(rh){const rs=A.parseRecharge(rc,rh),old=(await iget("recharge"))||{};let add=0;rs.forEach(r=>{if(!old[r.key]){old[r.key]=r;add++;}});await iput("recharge",old);note.push(rs.length+" recharges");log("  "+rs.length+" prepaid recharges ("+add+" new here)");}
+    const pg=await tab("ProbableGhost","F");const ghosts=pg.rows.slice(1).map(r=>U.cno(r[0])).filter(v=>/^\d{3}[0-9A-Z]{5,}$/.test(v));
+    const y=load();y.settings.prob=[...new Set([...(y.settings.prob||[]),...ghosts])];save(y);log("  "+ghosts.length+" probable ghost consumers (list now "+y.settings.prob.length+")");note.push(ghosts.length+" probable ghosts");
+    const rv=await tab("Revenue","AB"),cs=await tab("Cases","S"),sv=await tab("Survey","AF");
+    const R=A.rowsAsObjects(rv.rows),C=A.rowsAsObjects(cs.rows),S=A.rowsAsObjects(sv.rows);await iput("field",{revenue:R,cases:C,survey:S});
+    log("  field register: "+R.length+" revenue entries, "+C.length+" cases, "+S.length+" survey entries");
+    log("Recounting…");await recomputeLocal();
+    const z=load();z.field=A.summariseField(R,C,S);stamp(z,"register","BESD register",note.join(", "));save(z);log("Done.");}
+  catch(e){log("✗ "+(e&&e.message||e));showErr(e.message||String(e));console.error(e);}
+  finally{render();}}
 
 /* ---------- lists (this phone only) ---------- */
 function csv(name,head,rows){const q=v=>{v=v===null||v===undefined?"":String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
@@ -207,10 +242,10 @@ const DL={
       if(kind==="monitored"&&!/^(normal|tdc)/.test(g))return;if(kind==="10k"&&(!/^(normal|tdc)/.test(g)||due<=10000))return;if(kind==="govt"&&!(c.govt&&/^(normal|tdc)/.test(g)))return;
       rows.push([c.no,c.name,c.addr,c.ph,c.cat,t,c.conn,c.meterType,c.dtr,c.dtrName,c.feederName,c.out,since||"",due,dmy(c.lastPay),c.lastPayAmt,c.indexed?"Yes":"No",c.lat||"",c.lng||""]);});
     rows.sort((a,b)=>b[13]-a[13]);csv("Dues "+kind+" "+b.asOf,["Consumer no","Name","Address","Mobile","Category","MRR type","Billing-status connection","Meter type","DTR","DTR name","Feeder","Outstanding in report","Paid since","Dues now","Last payment","Last payment amt","Indexed","Lat","Lng"],rows);},
-  async penalty(state){const all=await needRows("penalty","Penalty report");if(!all)return;
-    const rows=Object.values(all).map(b=>[b,A.billFigures(b)]).filter(([b,f])=>state==="all"||f.state===state||(state==="open"&&(f.state==="unpaid"||f.state==="part")))
-      .sort((a,b)=>a[0].date<b[0].date?1:-1).map(([b,f])=>[b.bill,dmy(b.date),b.no,b.name,b.addr,b.kind==="theft"?"Theft / tampering":"Non-existing consumer",b.det,b.rec,f.units,f.gross,b.compound,f.paid,f.adj,f.left,f.state,b.by]);
-    csv("Penalty bills "+state,["Bill no","Bill date","Consumer no","Name","Address","Type","Detected units","Recorded units","Assessed units","Bill gross","Compounding","Paid","Adjusted to balance","Left","State","Prepared by"],rows);},
+  async penalty(state){const all=await needRows("penalty","Penalty report");if(!all)return;const bills=Object.values(all),rech=A.rechargeRecovery(bills,Object.values((await iget("recharge"))||{}));
+    const rows=bills.map(b=>[b,A.billFigures(b,rech)]).filter(([b,f])=>state==="all"||f.state===state||(state==="open"&&(f.state==="unpaid"||f.state==="part"||f.state==="adjusted")))
+      .sort((a,b)=>a[0].date<b[0].date?1:-1).map(([b,f])=>[b.bill,dmy(b.date),b.no,b.name,b.addr,b.kind==="theft"?"Theft / tampering":"Non-existing consumer",b.det,b.rec,f.units,f.gross,b.compound,f.paid,f.adj,f.rech,f.awaiting,f.left,f.realised,f.state,b.by]);
+    csv("Penalty bills "+state,["Bill no","Bill date","Consumer no","Name","Address","Type","Detected units","Recorded units","Assessed units","Bill gross","Compounding","Paid","Adjusted to balance","Recovered by recharge","Awaiting recharge","Left unpaid","Realised","State","Prepared by"],rows);},
   async negbal(min){const nb=await needRows("negbal","negative balance list");if(!nb)return;
     csv("Negative balance "+nb.asOf,["Consumer no","Name","Address","Category","Mobile","Department","Balance","Last recharge","Last recharge amt","Last reading"],
       nb.consumers.filter(c=>c.bal<-(min||0)).sort((a,b)=>a.bal-b.bal).map(c=>[c.no,c.name,c.addr,c.cat,c.ph,c.dept,c.bal,dmy(c.lastRc),c.lastRcAmt,dmy(c.lastRead)]));}};
@@ -225,7 +260,7 @@ function render(){const x=load(),t=tab(),m=curMonth(x);
   $("msel").innerHTML=needM?'<select id="mpick" aria-label="Month">'+ms.map(k=>'<option value="'+k+'"'+(k===m?" selected":"")+">"+ML(k)+" bill</option>").join("")+"</select>":"";
   if($("mpick"))$("mpick").onchange=e=>{sel=e.target.value;render();};
   $("st").textContent=x.uploads.mrr?"Last MRR: "+x.uploads.mrr.note:"No reports yet";
-  const V={home,be,cons,dues,assess,coll,prepaid,dtr,up}[t];$("out").innerHTML=V(x,m);wire(x,m);}
+  const V={home,be,cons,dues,assess,coll,prepaid,dtr,field,up}[t];$("out").innerHTML=V(x,m);wire(x,m);}
 
 function beOf(x,m){const M=x.months[m];if(!M||!M.mrr)return null;const irca=(x.settings.irca||{})[m];return A.be(M.mrr,x.ehd[m],irca,A.DEF_SETTINGS.feeders);}
 function ircaBox(x,m){const v=(x.settings.irca||{})[m];return '<span class="irca"><input type="number" inputmode="decimal" step="0.001" min="0" data-irca="'+m+'" value="'+(v===undefined?"":v)+'" placeholder="MU"><span class="small muted">MU</span></span>';}
@@ -261,7 +296,7 @@ function home(x,m){if(!m)return noData("Upload an MRR consumer-wise report to be
     kpi("Amount",inr(S.assess.amount),M.match&&M.match.penaltyBills?num(M.match.matched)+" matched to a bill":"")+"</div></div>";
   h+=statusCard(x);return h;}
 function kpi(l,v,s,cls){return '<div class="kpi '+(cls||"")+'"><div class="l">'+l+'</div><div class="v">'+v+'</div><div class="s">'+(s||"")+"</div></div>";}
-function statusCard(x){const K=[["mrr","MRR consumer-wise"],["mrrCom","MRR commercial"],["ehd","Energy audit"],["bps","Billing Payment Status"],["penalty","Penalty bills"],["coll","All Collection"],["mis","MIS daily collection"],["negbal","Negative balance"],["conv","Converted consumers"],["dtr","DTR list"],["ghost","Probable ghost list"]];
+function statusCard(x){const K=[["mrr","MRR consumer-wise"],["mrrCom","MRR commercial"],["ehd","Energy audit"],["bps","Billing Payment Status"],["penalty","Penalty bills"],["coll","All Collection"],["recharge","Prepaid recharges"],["mis","MIS daily collection"],["negbal","Negative balance"],["conv","Converted consumers"],["dtr","DTR list"],["ghost","Probable ghost list"],["register","BESD register import"]];
   return '<div class="card"><h2>Reports <small>last read</small></h2><div class="status">'+K.map(([k,l])=>{const u=x.uploads[k];
     return "<b>"+l+"</b><span class=\"muted small\">"+(u?esc(u.note):"—")+"</span><span class=\"small muted\">"+(u?dmy(u.at.slice(0,10)):"")+"</span>";}).join("")+"</div></div>";}
 
@@ -332,12 +367,15 @@ function assess(x,m){let h="";const M=m&&x.months[m],P=x.penalty||[];
     if(S.assess.zeroUnit.length)h+='<p class="note">'+S.assess.zeroUnit.length+" consumer(s) paid "+inr(S.assess.zeroUnit.reduce((s,z)=>s+z.amount,0))+" of assessment with no units recorded: "+S.assess.zeroUnit.map(z=>z.no).join(", ")+".</p>";
     h+='<div class="bar"><button class="mini plain" data-dl="assess">Realised list (CSV)</button></div></div>';}
   if(!P.length)return h+noData("Upload Penalty (assessment) bill reports. Upload each month once, and the last month again when payments change.");
-  h+='<div class="card"><h2>Penalty bills by month <small>by provisional bill date</small></h2>'+table(["Month","Bills","Theft","Non-exist.","Billed","Paid","Adjusted","Left","Realised"],
-    P.map(p=>({c:[ML(p.month),num(p.bills),num(p.theft),num(p.nonExisting),inr(p.gross),inr(p.paid),inr(p.adj),inr(p.left),"<b>"+pct(p.realisedPct)+"</b>"]})))+
-    '<p class="small muted">Realised = paid + adjusted to the prepaid balance. Compounding is part of the bill.</p>'+
+  h+='<div class="card"><h2>Penalty bills by month <small>by provisional bill date</small></h2>'+table(["Month","Bills","Theft","Non-exist.","Billed","Paid","Recharge recovered","Awaiting recharge","Unpaid","Realised"],
+    P.map(p=>({c:[ML(p.month),num(p.bills),num(p.theft),num(p.nonExisting),inr(p.gross),inr(p.paid),inr(p.rech),inr(p.awaiting),inr(p.left),"<b>"+pct(p.realisedPct)+"</b>"]})))+
+    '<p class="small muted">Realised = paid + what prepaid consumers have since recharged against an assessment adjusted to their balance. Compounding is part of the bill.</p>'+
+    (x.rechKnown?"":'<p class="note">No recharge data yet, so adjusted amounts show as awaiting recharge. Import the BESD register or upload the smart prepaid recharge report.</p>')+
     '<div class="bar"><button class="mini plain" data-dl="penalty" data-a="open">Unpaid and part-paid (CSV)</button><button class="mini plain" data-dl="penalty" data-a="all">All bills (CSV)</button></div></div>';
+  const PC=x.penaltyCash||[];if(PC.length)h+='<div class="card"><h2>Assessment money received <small>by month received, any bill month</small></h2>'+table(["Month","Receipts","For that month's bills","For older bills","Bill not found","Recharge recovery","Total"],
+    PC.map(o=>({c:[ML(o.month),num(o.receipts),inr(o.ownMonth),inr(o.older),inr(o.unknown),inr(o.rech),"<b>"+inr(o.total)+"</b>"]})))+"</div>";
   const p=P[0];h+='<div class="card"><h2>'+ML(p.month)+' bills <small>'+num(p.consumers)+" consumers</small></h2>"+
-    table(["State","Bills"],[{c:["Paid",num(p.paidBills)]},{c:["Adjusted to balance",num(p.adjBills)]},{c:["Part paid",num(p.partBills)]},{c:["Unpaid",num(p.unpaidBills)]}])+
+    table(["State","Bills"],[{c:["Fully realised",num(p.paidBills)]},{c:["Adjusted to balance, awaiting recharge",num(p.adjBills)]},{c:["Part paid",num(p.partBills)]},{c:["Unpaid",num(p.unpaidBills)]}])+
     "<h3>By preparer</h3>"+table(["SAP ID","Bills","Billed","Realised"],Object.entries(p.byPreparer).sort((a,b)=>b[1].bills-a[1].bills).map(([k,v])=>({c:[esc(k),num(v.bills),inr(v.gross),inr(v.paid)]})))+"</div>";
   return h;}
 
@@ -352,6 +390,10 @@ function coll(x,m){let h="";const M=m&&x.months[m];
     const o=C[0];h+="<h3>"+ML(o.month)+" by bill type</h3>"+table(["Bill type","Receipts","Amount"],Object.entries(o.byType).sort((a,b)=>b[1].amt-a[1].amt).map(([k,v])=>({c:[esc(k),num(v.n),inr(v.amt)]})))+
       "<h3>Counter cashiers</h3>"+table(["Cashier","Receipts","Amount"],Object.entries(o.byCashier).sort((a,b)=>b[1].amt-a[1].amt).map(([k,v])=>({c:[esc(k),num(v.n),inr(v.amt)]})))+
       "<h3>Payment mode</h3>"+table(["Mode","Receipts","Amount"],Object.entries(o.byMode).map(([k,v])=>({c:[esc(k),num(v.n),inr(v.amt)]})))+"</div>";}
+  const R=x.recharge||[];if(R.length){h+='<div class="card"><h2>Smart prepaid recharges</h2>'+table(["Month","Recharges","Consumers","Amount","Online","Counter","Days"],
+      R.map(o=>({c:[ML(o.month),num(o.n),num(o.consumers),inr(o.amt),inr(o.online),inr(o.counter),dmy(o.from).slice(0,5)+"–"+dmy(o.to).slice(0,5)]})));
+    const o=R[0];if(Object.keys(o.byCollector).length)h+="<h3>"+ML(o.month)+" counter collectors</h3>"+table(["Collector","Recharges","Amount"],Object.entries(o.byCollector).sort((a,b)=>b[1].amt-a[1].amt).map(([k,v])=>({c:[esc(k),num(v.n),inr(v.amt)]})));
+    h+="</div>";}
   const I=x.mis||[];if(I.length){const o=I[0];h+='<div class="card"><h2>MIS daily collection <small>'+ML(o.month)+", "+o.days+" days</small></h2>"+
     table(["Collector","Amount"],Object.entries(o.by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>({c:[esc(k),inr(v)]})).concat([{cls:"tot",c:["Total",inr(o.total)]}]))+"</div>";}
   return h||noData("Upload the MRR, All Collection reports or the MIS daily collection.");}
@@ -373,9 +415,27 @@ function dtr(x){const D=x.dtr;if(!D)return noData("Upload the DTR complete list.
   return '<div class="card hero"><h2>DTRs <small>'+num(D.n)+" in ARMS</small></h2><div class=\"kpis\">"+kpi("Indexed",num(D.indexed),Math.round(D.indexed/D.n*100)+"%","a")+kpi("Metered",num(D.metered),"DTR meters")+kpi("Consumers tagged",num(D.consumers),num(D.kva)+" kVA")+"</div></div>"+
     '<div class="card"><h2>By feeder</h2>'+table(["Feeder","DTRs","Indexed","Metered","kVA","Consumers"],F.map(([k,f])=>({c:[esc(k.replace(/^045-/,"")),num(f.n),num(f.indexed),num(f.metered),num(f.kva),num(f.consumers)]})))+"</div>";}
 
-function up(x){const s=settings(x);let h='<div class="card hero"><h2>Upload ARMS reports <small>any number at once</small></h2>'+
+function field(x){const F=x.field;if(!F)return noData("Import the BESD Online Field Register from the Upload tab to keep its revenue activities, cases and survey here.",false)+'<div class="card empty"><button type="button" onclick="location.hash=\'#up\'">Go to Upload</button></div>';
+  const R=F.revenue,C=F.cases,S=F.survey;let h='<div class="card hero"><h2>BESD Online Field Register <small>archive, '+dmy(R.from||S.from)+" – "+dmy(R.to||S.to)+'</small></h2><div class="kpis">'+
+    kpi("Revenue activities",num(R.n),inr(R.amount)+" collected","a")+kpi("Consumers surveyed",num(S.consumers),num(S.dtrs)+" DTRs")+kpi("Irregularity cases",num(C.n),num(C.billed)+" billed, "+inr(C.billAmt))+"</div>"+
+    '<p class="small muted">Stopped on 5 Dec 2026 after the office order on official platforms; field work now goes through the subdivision WhatsApp channels. Imported '+(x.uploads.register?dmy(x.uploads.register.at.slice(0,10)):"")+".</p></div>";
+  h+='<div class="card"><h2>Revenue activities</h2>'+table(["Activity","Entries","Amount"],Object.entries(R.byActivity).sort((a,b)=>b[1].n-a[1].n).map(([k,v])=>({c:[esc(k),num(v.n),v.amount?inr(v.amount):""]})))+
+    "<h3>By month</h3>"+table(["Month","Entries","Amount"],Object.entries(R.byMonth).sort().reverse().map(([k,v])=>({c:[ML(k),num(v.n),inr(v.amount)]})))+
+    "<h3>By staff</h3>"+table(["Staff","Entries","Amount"],Object.entries(R.byStaff).sort((a,b)=>b[1].n-a[1].n).map(([k,v])=>({c:[esc(k),num(v.n),v.amount?inr(v.amount):""]})))+
+    '<p class="small muted">Unauthorised users recorded: '+num(R.unauth)+".</p></div>";
+  h+='<div class="card"><h2>Irregularity cases</h2>'+table(["Type","Cases"],Object.entries(C.byType).sort((a,b)=>b[1]-a[1]).map(([k,v])=>({c:[esc(k),num(v)]})))+
+    "<h3>Stage</h3>"+table(["Stage","Cases"],Object.entries(C.byStatus).sort((a,b)=>b[1]-a[1]).map(([k,v])=>({c:[esc(k),num(v)]})))+"</div>";
+  h+='<div class="card"><h2>Pole to Pole survey <small>latest visit per consumer</small></h2>'+table(["Result","Consumers"],Object.entries(S.byResult).sort((a,b)=>b[1]-a[1]).map(([k,v])=>({c:[esc(k),num(v)]})))+
+    '<p class="small muted">Found on a different DTR from ARMS: '+num(S.otherDtr)+" · irregularity seen: "+num(S.irregular)+" · unauthorised users: "+num(S.unauth)+" · "+num(S.n)+" survey entries in all.</p>"+
+    "<h3>By staff</h3>"+table(["Staff","Consumers"],Object.entries(S.byStaff).sort((a,b)=>b[1]-a[1]).map(([k,v])=>({c:[esc(k),num(v)]})))+"</div>";
+  return h;}
+
+function up(x){const s=settings(x);let h='<div class="card"><h2>BESD Online Field Register <small>one-time import</small></h2>'+
+  '<p class="small muted">Reads the register\'s database sheet in your Drive: penalty bills from June 2026, collection receipts, smart prepaid recharges, the probable ghost list, and the field entries (revenue activities, cases, survey). Bills and receipts are merged with what you upload here; nothing is counted twice.</p>'+
+  '<button type="button" id="reg">'+(x.uploads.register?"Import again":"Import from the register")+'</button>'+(x.uploads.register?' <span class="small muted">last: '+esc(x.uploads.register.note)+"</span>":"")+'</div>';
+  h+='<div class="card hero"><h2>Upload ARMS reports <small>any number at once</small></h2>'+
   '<div class="drop" id="drop">Drop files here, or<br><br><button type="button" id="pick">Choose files</button><input type="file" id="file" multiple hidden accept=".xls,.xlsx,.xlsb,.csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></div>'+
-  '<p class="small muted">Recognised by their columns: MRR consumer-wise, MRR commercial, energy audit (EHD .xlsb), Billing Payment Status, Penalty bills, All Collection, MIS daily collection, Smart negative balance, Converted consumers, DTR complete list, and a probable ghost list (file name must say "ghost"). Uploading a report again updates it; penalty bills and receipts are merged, never duplicated.</p>'+
+  '<p class="small muted">Recognised by their columns: MRR consumer-wise, MRR commercial, energy audit (EHD .xlsb), Billing Payment Status, Penalty bills, All Collection, smart prepaid recharges, MIS daily collection, Smart negative balance, Converted consumers, DTR complete list, and a probable ghost list (file name must say "ghost"). Uploading a report again updates it; penalty bills and receipts are merged, never duplicated.</p>'+
   '<div class="log" id="ulog" hidden></div></div>';
   h+=statusCard(x);
   h+='<div class="card"><h2>IRCA MU billed <small>as IRCA tells you</small></h2><p class="small muted">Enter it against the bill month, e.g. Oct 2026 injection → Nov 2026 bill.</p><div class="bar"><select id="ircaM">'+
@@ -395,6 +455,7 @@ function wire(x,m){document.querySelectorAll("[data-irca]").forEach(i=>i.onchang
   if($("pick")){const f=$("file"),d=$("drop");$("pick").onclick=()=>f.click();f.onchange=()=>{if(f.files.length)handleFiles([...f.files]);};
     d.ondragover=e=>{e.preventDefault();d.classList.add("over");};d.ondragleave=()=>d.classList.remove("over");d.ondrop=e=>{e.preventDefault();d.classList.remove("over");handleFiles([...e.dataTransfer.files]);};
     if(logLines.length){$("ulog").hidden=false;$("ulog").textContent=logLines.join("\n");}}
+  if($("reg"))$("reg").onclick=importRegister;
   if($("ircaSave"))$("ircaSave").onclick=()=>{const v=$("ircaV").value.trim();if(v==="")return;const y=load();y.settings.irca=y.settings.irca||{};y.settings.irca[$("ircaM").value]=+v;save(y);render();};
   if($("gSave"))$("gSave").onclick=async()=>{const y=load();y.settings.ghostDtrs=$("gDtr").value.split(/[,\s]+/).map(v=>v.trim().toUpperCase()).filter(Boolean);
     y.settings.prob=[...new Set($("gList").value.split(/[\s,;]+/).map(v=>U.cno(v)).filter(v=>/^\d{3}[0-9A-Z]{5,}$/.test(v)))];save(y);$("st").textContent="Recounting…";await recomputeLocal();render();};
