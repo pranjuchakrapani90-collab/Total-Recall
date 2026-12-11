@@ -87,7 +87,7 @@ td.dl{text-align:right}
   <div id="err" class="err" hidden></div>
   <div id="out"></div>
 </main>
-<script src="apdcl-rev.js?v=20261211b"></script>
+<script src="apdcl-rev.js?v=20261211c"></script>
 <script>
 "use strict";
 /* APDCL Studio · the SDE's own revenue studio (11 Dec 2026).
@@ -100,7 +100,7 @@ const TABS=[["home","Overview"],["be","BE"],["cons","Consumers"],["dues","Dues n
 
 /* ---------- storage ---------- */
 function load(){let x=null;try{x=JSON.parse(localStorage.getItem(KEY)||"null");}catch(e){}x=x&&typeof x==="object"?x:{};
-  x.settings=x.settings||{};x.months=x.months||{};x.ehd=x.ehd||{};x.com=x.com||{};x.uploads=x.uploads||{};return x;}
+  x.settings=x.settings||{};x.months=x.months||{};x.irca=x.irca||{};x.ehd=x.ehd||{};x.com=x.com||{};x.uploads=x.uploads||{};return x;}
 function save(x){localStorage.setItem(KEY,JSON.stringify(x));}
 function settings(x){const d=A.DEF_SETTINGS,s=x.settings||{};return Object.assign({},d,{ghostDtrs:s.ghostDtrs&&s.ghostDtrs.length?s.ghostDtrs:d.ghostDtrs,prob:s.prob||[]});}
 function local(){try{return JSON.parse(localStorage.getItem(LOCAL)||"{}")||{};}catch(e){return {};}}
@@ -150,6 +150,9 @@ async function take(d,sheets,file){const x=load(),set=settings(x),sh=sheets[d.sh
     await iput("mrr:"+m.month,m.consumers);const L=local();L.mrr=[...new Set([...(L.mrr||[]),m.month])].sort();saveLocal(L);
     stamp(x,"mrr",file,ML(m.month)+" · "+num(m.consumers.length)+" consumers");save(x);await recomputeMonth(m.month);sel=m.month;
     log("  "+ML(m.month)+": "+num(m.consumers.length)+" consumers, "+num(load().months[m.month].mrr.units.total)+" units billed");}
+  else if(d.kind==="irca"){const ir=A.parseIrca(sh,d.h,set,file);if(!ir.month)throw new Error("couldn't tell the month (put it in the file name, e.g. …_NOVEMBER_2026)");
+    if(!ir.consumers.length)throw new Error("no consumers with ESD code "+set.esdCode+" in this IRCA file");x.irca[ir.month]=A.summariseIrca(ir);stamp(x,"irca",file,ML(ir.month)+" · "+ir.consumers.length+" consumers");save(x);
+    log("  "+ML(ir.month)+": "+ir.consumers.length+" of "+ir.allRows+" IRCA consumers are "+set.esd+"'s, "+num(x.irca[ir.month].units)+" units ("+(x.irca[ir.month].units/1e6).toFixed(3)+" MU)");}
   else if(d.kind==="mrrCom"){const c=A.parseCom(sh,d.h);x.com[c.month]=c;stamp(x,"mrrCom",file,ML(c.month));save(x);log("  "+ML(c.month)+": "+num(c.total.cons)+" consumers, "+num(c.total.units)+" units");}
   else if(d.kind==="ehd"){const e=A.parseEhd(sheets,set);if(!e.injMonth||e.net===null)throw new Error("couldn't find the month or "+set.esd+"'s net energy");
     x.ehd[e.billedMonth]=e;stamp(x,"ehd",file,ML(e.injMonth)+" injection");save(x);
@@ -262,8 +265,10 @@ function render(){const x=load(),t=tab(),m=curMonth(x);
   $("st").textContent=x.uploads.mrr?"Last MRR: "+x.uploads.mrr.note:"No reports yet";
   const V={home,be,cons,dues,assess,coll,prepaid,dtr,field,up}[t];$("out").innerHTML=V(x,m);wire(x,m);}
 
-function beOf(x,m){const M=x.months[m];if(!M||!M.mrr)return null;const irca=(x.settings.irca||{})[m];return A.be(M.mrr,x.ehd[m],irca,A.DEF_SETTINGS.feeders);}
-function ircaBox(x,m){const v=(x.settings.irca||{})[m];return '<span class="irca"><input type="number" inputmode="decimal" step="0.001" min="0" data-irca="'+m+'" value="'+(v===undefined?"":v)+'" placeholder="MU"><span class="small muted">MU</span></span>';}
+function beOf(x,m){const M=x.months[m];if(!M||!M.mrr)return null;const irca=(x.settings.irca||{})[m];return A.be(M.mrr,x.ehd[m],irca,A.DEF_SETTINGS.feeders,x.irca[m]);}
+function ircaBox(x,m){if(x.irca[m]){const typed=(x.settings.irca||{})[m],mu=x.irca[m].units/1e6,off=typed!==undefined&&Math.abs(typed-mu)>0.0015;
+    return '<span class="small">'+mu.toFixed(3)+' MU <span class="pill good">IRCA MRR</span>'+(off?' <span class="pill warn">you typed '+typed+'</span>':"")+"</span>";}
+  const v=(x.settings.irca||{})[m];return '<span class="irca"><input type="number" inputmode="decimal" step="0.001" min="0" data-irca="'+m+'" value="'+(v===undefined?"":v)+'" placeholder="MU"><span class="small muted">MU</span></span>';}
 
 function home(x,m){if(!m)return noData("Upload an MRR consumer-wise report to begin. Add the energy audit, MRR commercial, billing status and the rest as you have them.");
   const M=x.months[m]||{},S=M.mrr,B=beOf(x,m);let h="";
@@ -296,7 +301,7 @@ function home(x,m){if(!m)return noData("Upload an MRR consumer-wise report to be
     kpi("Amount",inr(S.assess.amount),M.match&&M.match.penaltyBills?num(M.match.matched)+" matched to a bill":"")+"</div></div>";
   h+=statusCard(x);return h;}
 function kpi(l,v,s,cls){return '<div class="kpi '+(cls||"")+'"><div class="l">'+l+'</div><div class="v">'+v+'</div><div class="s">'+(s||"")+"</div></div>";}
-function statusCard(x){const K=[["mrr","MRR consumer-wise"],["mrrCom","MRR commercial"],["ehd","Energy audit"],["bps","Billing Payment Status"],["penalty","Penalty bills"],["coll","All Collection"],["recharge","Prepaid recharges"],["mis","MIS daily collection"],["negbal","Negative balance"],["conv","Converted consumers"],["dtr","DTR list"],["ghost","Probable ghost list"],["register","BESD register import"]];
+function statusCard(x){const K=[["mrr","MRR consumer-wise"],["mrrCom","MRR commercial"],["irca","IRCA MRR"],["ehd","Energy audit"],["bps","Billing Payment Status"],["penalty","Penalty bills"],["coll","All Collection"],["recharge","Prepaid recharges"],["mis","MIS daily collection"],["negbal","Negative balance"],["conv","Converted consumers"],["dtr","DTR list"],["ghost","Probable ghost list"],["register","BESD register import"]];
   return '<div class="card"><h2>Reports <small>last read</small></h2><div class="status">'+K.map(([k,l])=>{const u=x.uploads[k];
     return "<b>"+l+"</b><span class=\"muted small\">"+(u?esc(u.note):"—")+"</span><span class=\"small muted\">"+(u?dmy(u.at.slice(0,10)):"")+"</span>";}).join("")+"</div></div>";}
 
@@ -309,13 +314,13 @@ function be(x,m){const ms=monthsList(x).filter(k=>x.months[k]&&x.months[k].mrr);
   if(B.injection){h+='<div class="card hero"><h2>'+ML(m)+" bill <small>"+ML(e.injMonth)+" injection</small></h2>"+
     table(["","kWh","BE pts"],[{c:["Net injection ("+esc(A.DEF_SETTINGS.esd)+")",num(B.injection),""]},
       {c:["Billed by ARMS, energy",num(B.own-B.assess),pct(B.ownBe-B.assessPts)]},{c:["+ paid assessment units",num(B.assess),"+"+B.assessPts.toFixed(2)]},
-      {c:["+ IRCA"+(B.ircaKnown?"":" (not entered)"),num(B.irca),"+"+B.ircaPts.toFixed(2)]},{cls:"tot",c:["Total billed",num(B.total),pct(B.be)]},{cls:"sub",c:["Loss",num(B.loss),pct(100-B.be)]}]);
+      {c:["+ IRCA"+(B.ircaFromFile?" (IRCA MRR, "+num(x.irca[m].n)+" consumers)":B.ircaKnown?" (typed)":" (not entered)"),num(B.irca),"+"+B.ircaPts.toFixed(2)]},{cls:"tot",c:["Total billed",num(B.total),pct(B.be)]},{cls:"sub",c:["Loss",num(B.loss),pct(100-B.be)]}]);
     if(e.flags&&e.flags.length)h+='<h3>Energy audit notes</h3><ul class="flags">'+e.flags.map(f=>"<li>"+esc(f)+"</li>").join("")+"</ul>";
     const c=x.com[m];if(c){const k=A.checkCom(c,x.months[m].mrr);h+='<p class="small '+(k.ok?"good":"bad")+'">'+(k.ok?"✓ Matches the commercial MRR ("+num(k.units.com)+" units)":"Commercial MRR says "+num(k.units.com)+" units, consumer-wise adds to "+num(k.units.mrr)+" (difference "+num(k.units.diff)+")")+"</p>";}
     h+="</div>";
     const F=B.feeders.filter(f=>f.no!=="9999999"&&(f.input!==null||f.units>=1));
-    h+='<div class="card"><h2>Feeder BE <small>own consumers; IRCA not split by feeder</small></h2>'+table(["Feeder","Input kWh","Billed","BE","No assess."],F.map(f=>({c:[esc(f.name)+(f.estimated?' <span class="pill warn">est.</span>':"")+(f.defective?' <span class="pill warn">meter defective</span>':""),
-      f.input===null?'<span class="pill">not in audit</span>':num(f.input),num(f.units),f.be===null?"—":'<b class="'+(f.be>100?"bad":f.be<50?"bad":"")+'">'+pct(f.be)+"</b>",f.beNoAssess===null?"—":pct(f.beNoAssess)]})));
+    h+='<div class="card"><h2>Feeder BE <small>'+(B.ircaFromFile?"own + IRCA consumers":"own consumers; upload the IRCA MRR to add IRCA by feeder")+'</small></h2>'+table(["Feeder","Input kWh","Billed","BE","No assess."],F.map(f=>({c:[esc(f.name)+(f.estimated?' <span class="pill warn">est.</span>':"")+(f.defective?' <span class="pill warn">meter defective</span>':""),
+      f.input===null?'<span class="pill">not in audit</span>':num(f.input),num(f.units)+(f.irca?'<div class="small muted">IRCA '+num(f.irca)+"</div>":""),f.be===null?"—":'<b class="'+(f.be>100?"bad":f.be<50?"bad":"")+'">'+pct(f.be)+"</b>",f.beNoAssess===null?"—":pct(f.beNoAssess)]})));
     const over=F.filter(f=>f.be>100);if(over.length)h+='<p class="note">'+over.map(f=>f.name).join(", ")+" above 100%: consumers of a neighbouring feeder are probably tagged here in ARMS.</p>";
     const gh=B.feeders.find(f=>f.no==="9999999");if(gh)h+='<p class="small muted">Ghost feeder (GHDT): '+num(gh.consumers)+" consumers, "+num(gh.units)+" units, not counted against any feeder.</p>";
     h+="</div>";}
@@ -337,6 +342,11 @@ function cons(x,m){const M=x.months[m];if(!M||!M.mrr)return noData("No consumer-
     '<div class="bar" style="margin-top:8px"><button class="mini plain" data-dl="notBilled">Not billed list (CSV)</button></div></div>';
   const C=Object.values(S.byCat).sort((a,b)=>b.units-a.units);
   h+='<div class="card"><h2>By category</h2>'+table(["Category","Consumers","Units","Outstanding"],C.map(c=>({c:[esc(c.name)+' <span class="small muted">'+esc(c.code)+"</span>",num(c.n),num(c.units),inr(c.out)]})))+"</div>";
+  const I=x.irca[m];if(I){h+='<div class="card"><h2>Billed by IRCA <small>'+ML(m)+", HT and bulk</small></h2><div class=\"kpis\">"+kpi("Consumers",num(I.n),num(I.billed)+" billed","a")+kpi("Units",num(I.units),(I.units/1e6).toFixed(3)+" MU")+kpi("Outstanding",inr(I.out),"current demand "+inr(I.totCur))+"</div>"+
+    table(["Consumer type","Consumers","Units","Outstanding"],Object.entries(I.byType).map(([k,v])=>({c:[k,num(v.n),num(v.units),inr(v.out)]})))+
+    "<h3>By category</h3>"+table(["Category","Consumers","Units"],Object.entries(I.byCat).sort((a,b)=>b[1].units-a[1].units).map(([k,v])=>({c:[esc(k),num(v.n),num(v.units)]})))+
+    "<h3>Largest</h3>"+table(["Consumer","Units","Outstanding"],I.top.map(c=>({c:[esc(c.name)+'<div class="small muted">'+esc(c.no)+" · "+esc(c.cat)+"</div>",num(c.units),inr(c.out)]})))+
+    (Object.keys(I.unmatched).length?'<p class="note">IRCA units on feeders not matched to ours: '+Object.entries(I.unmatched).map(([k,v])=>esc(k)+" "+num(v.units)).join(", ")+"</p>":"")+"</div>";}
   return h;}
 
 function dues(x){const S=x.bps;if(!S)return noData("Upload Billing Payment Status to see today's dues. Add All Collection reports to take off payments made after it.");const g=S.groups,G=A.GROUPS;
@@ -435,10 +445,10 @@ function up(x){const s=settings(x);let h='<div class="card"><h2>BESD Online Fiel
   '<button type="button" id="reg">'+(x.uploads.register?"Import again":"Import from the register")+'</button>'+(x.uploads.register?' <span class="small muted">last: '+esc(x.uploads.register.note)+"</span>":"")+'</div>';
   h+='<div class="card hero"><h2>Upload ARMS reports <small>any number at once</small></h2>'+
   '<div class="drop" id="drop">Drop files here, or<br><br><button type="button" id="pick">Choose files</button><input type="file" id="file" multiple hidden accept=".xls,.xlsx,.xlsb,.csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></div>'+
-  '<p class="small muted">Recognised by their columns: MRR consumer-wise, MRR commercial, energy audit (EHD .xlsb), Billing Payment Status, Penalty bills, All Collection, smart prepaid recharges, MIS daily collection, Smart negative balance, Converted consumers, DTR complete list, and a probable ghost list (file name must say "ghost"). Uploading a report again updates it; penalty bills and receipts are merged, never duplicated.</p>'+
+  '<p class="small muted">Recognised by their columns: MRR consumer-wise, MRR commercial, IRCA MRR (only rows of your ESD are kept), energy audit (EHD .xlsb), Billing Payment Status, Penalty bills, All Collection, smart prepaid recharges, MIS daily collection, Smart negative balance, Converted consumers, DTR complete list, and a probable ghost list (file name must say "ghost"). Uploading a report again updates it; penalty bills and receipts are merged, never duplicated.</p>'+
   '<div class="log" id="ulog" hidden></div></div>';
   h+=statusCard(x);
-  h+='<div class="card"><h2>IRCA MU billed <small>as IRCA tells you</small></h2><p class="small muted">Enter it against the bill month, e.g. Oct 2026 injection → Nov 2026 bill.</p><div class="bar"><select id="ircaM">'+
+  h+='<div class="card"><h2>IRCA MU billed <small>as IRCA tells you</small></h2><p class="small muted">Upload the IRCA MRR and this fills itself, feeder by feeder. Or type the figure IRCA gives you against the bill month (Oct 2026 injection → Nov 2026 bill). An uploaded IRCA MRR takes precedence.</p><div class="bar"><select id="ircaM">'+
     [...new Set([...monthsList(x),U.addMonth((monthsList(x)[0]||new Date().toISOString().slice(0,7)),1)])].sort().reverse().map(k=>'<option value="'+k+'">'+ML(k)+" bill</option>").join("")+'</select><input id="ircaV" type="number" step="0.001" min="0" inputmode="decimal" placeholder="MU, e.g. 0.281" style="width:150px"><button id="ircaSave" type="button">Save</button></div>'+
     '<p class="small">'+(Object.keys(s.irca||x.settings.irca||{}).length?Object.entries(x.settings.irca||{}).sort().reverse().map(([k,v])=>ML(k)+": "+v+" MU").join(" · "):"None entered yet.")+"</p></div>";
   h+='<div class="card"><h2>Ghost consumers</h2><label class="small muted">Ghost DTR numbers (comma separated)</label><input id="gDtr" value="'+esc(s.ghostDtrs.join(", "))+'">'+

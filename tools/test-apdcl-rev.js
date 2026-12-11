@@ -64,6 +64,16 @@ ok(near(B.total,885+885)&&near(B.be,(1770/6755640)*100),'BE = (own + IRCA) ÷ in
 ok(near(B.beNoAssess,(1770-600)/6755640*100),'BE without assessment takes the paid assessment units out');
 const B0=A.be(S,null,undefined,set.feeders);ok(B0.be===undefined&&!B0.ircaKnown,'no audit → no BE, no guess');
 
+/* ---- IRCA MRR: only our ESD's rows, feeders matched by name, month from the file name ---- */
+const IH=['Sl. No','Consumer No','Consumer Name','Category Name','Contracted Demand','Consumer Type','Bill Date','ESD Code','Feeder Number','Feeder Name','Bill Type','Units Consumed','Assess Unit','Units Billed','Total Current Demand','Grand Total Collection','Outstanding'];
+const irS={name:'Sheet1',rows:[IH,[1,'057000000008','DON BOSCO','HT II COMMERCIAL',90,'NORMAL','2026-11-03','055',481,'055-KARIGAON 11 KV','Billed',3437,0,3434.51,50000,40000,0],
+  [2,'045000000101','X','HT II COMMERCIAL',120,'NORMAL','2026-11-04','045',1,'045-TOWN UPARTARY 11KV','Billed',700,0,700,9000,9000,0],[3,'045000000102','Y','LT IV COMMERCIAL',20,'NORMAL','2026-11-04',45,459,'045-Gaurang Nagar','Billed',185,0,185,2000,0,2000]]};
+d=A.detect([irS],'MRR_REPORT_CONSUMER_WISE_IRCAKOKRAJHAR_NOVEMBER_2026_093425.xls');ok(d&&d.kind==='irca','IRCA MRR recognised (not taken for our own MRR)');
+const IR=A.parseIrca(irS,d.h,A.DEF_SETTINGS,'MRR_REPORT_CONSUMER_WISE_IRCAKOKRAJHAR_NOVEMBER_2026_093425.xls'),IS=A.summariseIrca(IR);
+ok(IR.month==='2026-11'&&IS.n===2&&IS.units===885,'IRCA: only ESD 045 kept (ESD code written as 45 too): 2 consumers, 885 units');
+ok(IS.feeders['6'].units===700&&IS.feeders['4'].units===185,'IRCA feeders matched by name to our feeder numbers (Town Upartary 1 → 6, Gaurang Nagar 459 → 4)');
+const BI=A.be(S,E,0.5,set.feeders,IS);ok(BI.ircaFromFile&&BI.irca===885&&near(BI.total,1770),'the IRCA MRR wins over a typed figure');
+
 /* ---- penalty bills ---- */
 const PH=['Consumer Number','Consumer Name','Consumer Address','Connected Load','Detected Load','Category','Detected Category','Detected Consumption','Recorded Consumption','Mal-Practice Type','No Of Days','Bill No','Provisional Bill Date','Provisional Bill Gross','Compound Amount','Provisional Paid Amount','Final Bill Date','Final Bill Gross','Final Paid Amount','Adjusted To Balance','Prepared By'];
 const pen={name:'p',rows:[PH,['045000000002','X','Y',1,1,46,'',1200,600,'Theft of electricity / Meter tampering / Unauthorised use of electricity',365,3005647,'2026-11-17 00:00:00',7547,4000,0,'2026-11-17',7547,0,7547,40011913],

@@ -67,6 +67,7 @@ function getter(h){return function(row,name){var j=h.col[norm(name)];return j===
 function body(rows,h){return rows.slice(h.i+1).filter(function(r){return r&&r.some(function(c){return s(c)!=="";});});}
 
 var KINDS=[
+  {kind:"irca",label:"IRCA MRR consumer-wise",want:["Consumer No","ESD Code","Feeder Name","Units Billed","Contracted Demand"]},
   {kind:"mrr",label:"MRR consumer-wise",want:["Consumer No","Consumer Type","Unit Consumed","Assessment Unit","Month","Year"]},
   {kind:"mrrCom",label:"MRR commercial",want:["Category Code","Category Name","Unit Billed","Total Cons","Month","Year"]},
   {kind:"bps",label:"Billing Payment Status",want:["Consumer No","Connection Status","Billing Status","Meter Type","Outstanding"]},
@@ -345,14 +346,43 @@ function summariseDtr(list){var S={n:list.length,indexed:0,metered:0,kva:0,consu
   return round(S);}
 function parseGhost(sheet,h){var g=getter(h);return body(sheet.rows,h).map(function(r){return cno(g(r,"Consumer No"));}).filter(function(x){return okNo(x);});}
 
+/* ---------------- IRCA MRR (HT and bulk consumers billed by the IRCA) ----------------
+   One IRCA (e.g. Kokrajhar) covers several sub-divisions: keep the rows whose ESD Code is ours.
+   Units = "Units Billed" (assessment units, if any, are inside it and also shown apart).
+   Feeders are matched by name: the IRCA numbers its feeders its own way (Town Upartary is 1 there, 6 in our MRR). */
+function feederNoByName(name,settings){var fk=(settings||DEF_SETTINGS).feeders||{},t=s(name);if(!t)return "";
+  for(var no in fk){if(fk[no].key&&new RegExp(fk[no].key,"i").test(t))return no;}return "";}
+function parseIrca(sheet,h,settings,fileName){settings=settings||DEF_SETTINGS;var g=getter(h),code=String(settings.esdCode||"045"),out=[],months={},all=0;
+  body(sheet.rows,h).forEach(function(r){var no=cno(g(r,"Consumer No"));if(!okNo(no))return;all++;
+    var esd=s(g(r,"ESD Code")).replace(/\.0+$/,"");if(esd&&/^\d+$/.test(esd))esd=("000"+esd).slice(-3);if(esd!==code)return;
+    var bd=day(g(r,"Bill Date"));if(bd&&s(g(r,"Bill Type"))==="Billed")months[ym(bd)]=(months[ym(bd)]||0)+1;
+    out.push({no:no,name:s(g(r,"Consumer Name")),cat:s(g(r,"Category Name")),type:s(g(r,"Consumer Type")).toUpperCase(),bill:s(g(r,"Bill Type")),
+      feederName:s(g(r,"Feeder Name")),feeder:feederNoByName(g(r,"Feeder Name"),settings),cd:n(g(r,"Contracted Demand")),md:n(g(r,"MD")),
+      units:n(g(r,"Units Billed")),assess:n(g(r,"Assess Unit")),consumed:n(g(r,"Units Consumed")),
+      totCur:n(g(r,"Total Current Demand")),arrDem:n(g(r,"Total Arrear Demand")),grand:n(g(r,"Grand Total Collection")),out:n(g(r,"Outstanding"))});});
+  /* the month: from the file name (…_NOVEMBER_2026_…), else the month most bills are dated in */
+  var m="",fm=s(fileName).match(new RegExp("("+MONTHS.join("|")+")[^a-z0-9]?(\\d{4})","i"));if(fm)m=monthOf(fm[1],fm[2]);
+  if(!m)m=Object.keys(months).sort(function(a,b){return months[b]-months[a];})[0]||"";
+  return {month:m,consumers:out,allRows:all};}
+function summariseIrca(ir){var S={month:ir.month,n:ir.consumers.length,billed:0,units:0,assess:0,totCur:0,arrDem:0,grand:0,out:0,byType:{},byCat:{},feeders:{},unmatched:{},top:[]};
+  ir.consumers.forEach(function(c){S.units+=c.units;S.assess+=c.assess;S.totCur+=c.totCur;S.arrDem+=c.arrDem;S.grand+=c.grand;S.out+=c.out;if(c.bill==="Billed")S.billed++;
+    var t=S.byType[c.type]||(S.byType[c.type]={n:0,units:0,out:0});t.n++;t.units+=c.units;t.out+=c.out;
+    var k=S.byCat[c.cat]||(S.byCat[c.cat]={n:0,units:0,totCur:0});k.n++;k.units+=c.units;k.totCur+=c.totCur;
+    if(c.feeder){var f=S.feeders[c.feeder]||(S.feeders[c.feeder]={n:0,units:0});f.n++;f.units+=c.units;}else if(c.units){var u=S.unmatched[c.feederName||"—"]||(S.unmatched[c.feederName||"—"]={n:0,units:0});u.n++;u.units+=c.units;}});
+  S.top=ir.consumers.slice().sort(function(a,b){return b.units-a.units;}).slice(0,10).map(function(c){return {no:c.no,name:c.name,cat:c.cat,units:c.units,out:c.out};});
+  return round(S);}
+
 /* ---------------- BE ---------------- */
 /* sum: MRR summary of billed month M; ehd: audit billed in M; irca: MU typed in; com: optional commercial MRR */
-function be(sum,ehd,ircaMU,feederNames){var own=sum.units.total,ass=sum.units.assess,irca=(+ircaMU||0)*1e6,inj=ehd&&ehd.net;
-  var o={month:sum.month,injMonth:ehd?ehd.injMonth:"",injection:inj||null,own:own,assess:ass,irca:irca,ircaKnown:ircaMU!==undefined&&ircaMU!==null&&ircaMU!=="",total:r2(own+irca)};
+function be(sum,ehd,ircaMU,feederNames,ircaFile){var own=sum.units.total,ass=sum.units.assess,fromFile=!!(ircaFile&&ircaFile.month===sum.month),irca=fromFile?ircaFile.units:(+ircaMU||0)*1e6,inj=ehd&&ehd.net;
+  if(fromFile)ass+=ircaFile.assess||0;
+  var o={month:sum.month,injMonth:ehd?ehd.injMonth:"",injection:inj||null,own:own,assess:ass,irca:irca,ircaKnown:fromFile||(ircaMU!==undefined&&ircaMU!==null&&ircaMU!==""),ircaFromFile:fromFile,ircaTyped:ircaMU===undefined||ircaMU===null||ircaMU===""?null:+ircaMU,total:r2(own+irca)};
+  o.own=own;o.assess=ass;
   if(inj){o.be=r2(o.total/inj*100);o.beNoAssess=r2((o.total-ass)/inj*100);o.assessPts=r2(ass/inj*100);o.ircaPts=r2(irca/inj*100);o.ownBe=r2(own/inj*100);o.loss=r2(inj-o.total);}
   o.feeders=[];if(ehd)Object.keys(sum.feeders).forEach(function(no){var f=sum.feeders[no],e=ehd.feeders[no];
-    o.feeders.push({no:no,name:(feederNames&&feederNames[no]&&feederNames[no].name)||no,units:f.units,assess:f.assess,consumers:f.n,input:e?e.kwh:null,
-      be:e&&e.kwh?r2(f.units/e.kwh*100):null,beNoAssess:e&&e.kwh?r2((f.units-f.assess)/e.kwh*100):null,estimated:e?e.estimated:false,defective:e?e.defective:false});});
+    var ir=fromFile&&ircaFile.feeders[no]?ircaFile.feeders[no].units:0,u=f.units+ir;
+    o.feeders.push({no:no,name:(feederNames&&feederNames[no]&&feederNames[no].name)||no,units:r2(u),own:f.units,irca:ir,assess:f.assess,consumers:f.n,input:e?e.kwh:null,
+      be:e&&e.kwh?r2(u/e.kwh*100):null,beNoAssess:e&&e.kwh?r2((u-f.assess)/e.kwh*100):null,estimated:e?e.estimated:false,defective:e?e.defective:false});});
   o.feeders.sort(function(a,b){return (a.be===null)-(b.be===null)||(a.be||0)-(b.be||0);});
   return o;}
 
@@ -360,7 +390,7 @@ var API={DEF_SETTINGS:DEF_SETTINGS,GROUPS:GROUPS,KINDS:KINDS,detect:detect,heade
   parseMrr:parseMrr,summariseMrr:summariseMrr,parseCom:parseCom,checkCom:checkCom,parseEhd:parseEhd,
   parseBps:parseBps,summariseBps:summariseBps,parsePenalty:parsePenalty,penaltyMonths:penaltyMonths,penaltyCash:penaltyCash,rechargeRecovery:rechargeRecovery,billFigures:billFigures,parseRecharge:parseRecharge,rechargeMonths:rechargeMonths,rowsAsObjects:rowsAsObjects,summariseField:summariseField,matchAssessment:matchAssessment,
   parseColl:parseColl,collMonths:collMonths,parseMis:parseMis,parseNegbal:parseNegbal,summariseNegbal:summariseNegbal,parseConv:parseConv,summariseConv:summariseConv,
-  parseDtr:parseDtr,summariseDtr:summariseDtr,parseGhost:parseGhost,be:be,group:group,
+  parseDtr:parseDtr,parseIrca:parseIrca,summariseIrca:summariseIrca,feederNoByName:feederNoByName,summariseDtr:summariseDtr,parseGhost:parseGhost,be:be,group:group,
   util:{n:n,s:s,day:day,cno:cno,addMonth:addMonth,monthLabel:monthLabel,monthOf:monthOf,r2:r2}};
 if(typeof module!=="undefined"&&module.exports)module.exports=API;else root.ApdclRev=API;
 })(typeof window!=="undefined"?window:this);
