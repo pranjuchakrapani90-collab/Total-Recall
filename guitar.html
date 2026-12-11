@@ -1669,8 +1669,20 @@ function settingsHTML(){return `<details class="more"><summary>⚙️ Settings, 
       </div></div>
       <div class="mix"><h4>Mix</h4>${mixHTML()}</div>
     </div>
+    ${scorePanel()}
     ${syncPanel()}
     </details>`;}
+function scorePanel(){
+  const has=!!inputId();
+  return `<div class="listen"><h3>🎤 Scoring with the guitar</h3>
+    ${has?`<label class="chk" for="listen"><input type="checkbox" id="listen"${S.listen!==false?" checked":""}> Show <b>Play &amp; score</b> on the box and pattern cards</label>
+    <label class="chk" for="hearNotes"><input type="checkbox" id="hearNotes"${S.hearNotes?" checked":""}> Play the notes and backing chords while I'm scored (off: click only)</label>
+    <div class="lrow"><button type="button" data-calibrate="1">Calibrate timing</button><span class="tnote">Delay: <b id="latV">${S.latency!=null?Math.round(S.latency*1000)+" ms":"not calibrated yet"}</b></span></div>
+    <p class="tnote" id="calStatus">With the guitar plugged in and what you practise with on your ears, tap Calibrate: listen to 4 clicks, then pick one note on each of the next 8. Redo it if you change earphones.</p>`
+    :`<p class="tnote">Connect the guitar once on the <a href="guitar-input.html">Guitar Input</a> page (USB-C cable, then Find the guitar). After that, Play &amp; score appears here.</p>`}
+    ${has?`<p class="tnote">Uses the input chosen on <a href="guitar-input.html">Guitar Input</a>. Plug in and turn on the guitar before scoring.</p>`:""}
+  </div>`;
+}
 function revisionHTML(){return ownSessions().some(x=>x.done.length>=10)?`<details class="more"><summary>📄 Revision sheets for completed sessions</summary><p class="tnote">Each completed session as a one-page PDF: your pattern as written and its first bar in all ten shapes.</p>${histHTML()}</details>`:"";}
 function ownBoxView(){
   const j=boxJ(view),done=boxOk(j);
@@ -1717,6 +1729,7 @@ function ownItemView(j){
     </div></div>
     ${barsBar(id,E)}
     <div class="tabscroll"><div class="tab${barSel[selKey(id)]?" hassel":""}">${tabHTML(E,id)}</div></div>
+    ${scoreOn()?`<div class="btns">${testBtn(id)}</div>`:""}${testPanel(id,keyOf(today.items[j]))}
     <p class="eartip">${(tip0=pi*3,earTip(sh,j))}</p>
     <details class="more"><summary>Your pattern as written, space and drums</summary>
       <div class="tabscroll"><div class="tab mini">${tabHTML(W0,"pv"+pi)}</div></div>
@@ -1885,9 +1898,15 @@ function listenPanel(){
     <div id="wiz" class="wiz" hidden></div>
   </div>`;
 }
-function testBtn(id){return "";}
+/* Scoring through the guitar's USB input (11 Dec 2026): the input chosen on the Guitar Input page (gsInputId) is used, never the phone mic */
+function inputId(){try{return JSON.parse(localStorage.getItem("gsInputId")||'""')||"";}catch(e){return "";}}
+const scoreOn=()=>S.listen!==false&&!!inputId();
+function testBtn(id){return scoreOn()?`<button type="button" class="tbtn" data-test="${id}">🎤 Play &amp; score</button>`:"";}
 function testPanel(id,key){
-  return `<p class="howto"><b>▶ Play</b> in the bar at the bottom: the trainer plays it for you with the backing. Play along from the tab, and tap Done when it feels right.</p>`;
+  const sc=today.scores&&today.scores[key];
+  if(!scoreOn())return `<p class="howto"><b>▶ Play</b> in the bar at the bottom: the trainer plays it for you with the backing. Play along from the tab, and tap Done when it feels right.</p>`;
+  return `<p class="howto"><b>🎤 Play &amp; score</b>: after a count-in, play it on the guitar while Guitar Studio listens through the USB cable and checks every note${S.hearNotes?"; you hear the notes and backing at the same time":"; you hear only the click"}. The score is for you; Done is still your call.${sc?` <span class="best">Best so far: ${sc.best}% · last ${sc.last}% · ${sc.tries} ${sc.tries===1?"try":"tries"}</span>`:""}</p>
+  <div class="tpanel" id="tp-${id}" hidden></div><div class="res" id="res-${id}"></div>`;
 }
 const gateOk=key=>true;
 function boxView(){
@@ -2411,11 +2430,19 @@ async function ensureListening(){
   if(L.stream&&L.stream.active)return true;
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){L.error="This browser can't use the microphone. Open the page in Chrome.";return false;}
   audioCtx();const c=micCtx();
-  const audio={echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1};
-  if(S.micId)audio.deviceId={exact:S.micId};
-  try{L.stream=await navigator.mediaDevices.getUserMedia({audio});}
-  catch(e){if(S.micId){S.micId="";persistSettings();return ensureListening();}
-    L.error=e&&e.name==="NotAllowedError"?"Microphone permission was refused. Allow it in the browser's site settings, then try again.":"Couldn't open the microphone: "+(e&&e.message||e);return false;}
+  const audio={echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1},dev=inputId();
+  if(!dev){L.error="Connect the guitar on the Guitar Input page first.";return false;}
+  audio.deviceId={exact:dev};
+  try{const r=JSON.parse(localStorage.getItem("gsInRoute")||'""');if(r==="media player"&&(!S.audioMode||S.audioMode==="keep"))S.audioMode="element";}catch(e){}
+  const open=async()=>{try{L.stream=await navigator.mediaDevices.getUserMedia({audio});return null;}catch(e){return e;}};
+  let e=await open();
+  if(e&&e.name!=="NotAllowedError"){ // the id changes when the cable is replugged: find the guitar again by its name
+    let lab="";try{lab=JSON.parse(localStorage.getItem("gsInputLabel")||'""');}catch(x){}
+    const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="audioinput"&&d.label);
+    const m=ds.find(d=>lab&&d.label===lab)||ds.find(d=>/usb|enya|strydom|au-?01|guitar/i.test(d.label)&&!BT_RE.test(d.label));
+    if(m){audio.deviceId={exact:m.deviceId};e=await open();if(!e)localStorage.setItem("gsInputId",JSON.stringify(m.deviceId));}}
+  if(e){L.error=e&&e.name==="NotAllowedError"?"Permission was refused. Allow the microphone for this site in Chrome's site settings (the guitar counts as one), then try again."
+      :e&&(e.name==="OverconstrainedError"||e.name==="NotFoundError")?"The guitar isn't connected. Plug in the USB-C cable, turn the guitar on, and try again. If it still fails, open Guitar Input once.":"Couldn't open the guitar input: "+(e&&e.message||e);L.stream=null;return false;}
   L.error="";L.sr=c.sampleRate;
   const tr=L.stream.getAudioTracks()[0];L.label=tr?tr.label:"";
   await listDevices();
@@ -2548,8 +2575,8 @@ function liveUpdate(p){
     const ok=lv.st.filter(x=>x==="ok").length,bad=lv.st.filter(x=>x==="bad").length,miss=lv.st.filter(x=>x==="miss").length;
     const heardAny=L.notes.some(d=>d.t>=p.testStart);
     if(g("lvMsg"))g("lvMsg").textContent=now<X[0].t?`Count-in: start in ${Math.max(1,Math.ceil((X[0].t-now)/spb()))}…`
-      :(!heardAny&&now>X[0].t+2.5)?"I can't hear your guitar yet. Play louder, or check the microphone on the first card."
-      :lv.leak?"The microphone hears the phone's speaker, so the notes are muted. Use your earbud to hear them."
+      :(!heardAny&&now>X[0].t+2.5)?"No sound from the guitar yet. Check it's on, the cable is in, and the guitar volume is up."
+      :lv.leak?"Guitar Studio's own sound is reaching the guitar input, so the notes are muted for this run (only the click plays)."
       :S.hearNotes?"Play along with the notes":"Play along with the click";
     if(g("lvNext"))g("lvNext").innerHTML=next?`fret ${next.f} <small>on tab line ${next.s} (${["","top","2nd","3rd","4th","5th","bottom"][next.s]} line) · ${midiName(next.m)}</small>`:"Finishing…";
     if(g("lvHeard"))g("lvHeard").innerHTML=lv.heard?`<span class="${lv.heard.ok?"hok":"hbad"}">${midiName(lv.heard.m)} ${lv.heard.ok?"✓":lv.heard.extra?"(extra)":"✗ wanted "+midiName(lv.heard.want)}</span>`:"–";
@@ -2601,15 +2628,15 @@ function stoppedEarly(p){
   const tp=document.getElementById("tp-"+p.id);if(tp)tp.hidden=true;
   releaseMic();
 }
-function noteMuted(id){const el=document.getElementById("res-"+id);if(el)el.insertAdjacentHTML("beforeend",`<p class="warn">The microphone could hear the phone's speaker, so the notes were muted while scoring. Put your earbud in to hear them.</p>`);}
+function noteMuted(id){const el=document.getElementById("res-"+id);if(el)el.insertAdjacentHTML("beforeend",`<p class="warn">Guitar Studio's own sound was reaching the guitar input (for example through the guitar's Bluetooth audio), so the notes were muted while scoring. To hear them, play Guitar Studio through earphones on the phone instead.</p>`);}
 const lastResult={};
 function paintResult(id,r,scroll){
   if(!r)return;
   r.res.forEach(x=>{const c=document.querySelector(`.col[data-id="${id}"][data-k="${x.k}"]`);if(c){c.classList.remove("r-ok","r-bad","r-miss");c.classList.add("r-"+x.st);}});
   const el=document.getElementById("res-"+id);if(!el)return;
   const pass=r.score>=S.pass,wrong=r.res.filter(x=>x.st!=="ok"),probs=wrong.slice(0,6).map(x=>`line ${x.s} fret ${x.f} (${midiName(x.want)}): ${x.st==="miss"?"not heard":"heard "+midiName(x.heard)}`);
-  const timing=r.cal?`timing ${r.avgDt>0?"+":""}${r.avgDt} ms on average`:`delay measured at ${r.delay} ms; calibrate earphones for stricter timing`;
-  el.innerHTML=`<div class="score ${pass?"pass":"fail"}"><b>${r.score}%</b><div><div class="sh">${pass?"Passed. Next is unlocked.":`Not yet: ${S.pass}% needed. Try again.`}</div>
+  const timing=r.cal?`timing ${r.avgDt>0?"+":""}${r.avgDt} ms on average`:`delay measured at ${r.delay} ms; tap Calibrate timing in Settings for stricter timing`;
+  el.innerHTML=`<div class="score ${pass?"pass":"fail"}"><b>${r.score}%</b><div><div class="sh">${r.score>=95?"Clean run 👏":r.score>=80?"Nearly there: tidy the red notes and go again.":"Slow it down and go again."}</div>
     <div class="sd">${r.ok} of ${r.total} notes right · ${r.bad} wrong · ${r.miss} missed${r.extra?` · ${r.extra} extra`:""} · ${timing}</div>
     ${probs.length?`<div class="sd">${probs.join(" · ")}${wrong.length>6?" …":""}</div>`:""}</div></div>
     <div class="strip">${r.res.map(x=>`<i class="${x.st}" title="${midiName(x.want)}"></i>`).join("")}</div>`;
@@ -2623,11 +2650,11 @@ async function calibrate(){
   L.onsets=[];say("Listen to 4 clicks, then pluck any single note exactly on each of the next 8 clicks…");
   await new Promise(r=>setTimeout(r,(12*sp+1)*1000));
   const offs=clicks.map(cl=>{let b=null;L.onsets.forEach(o=>{const d=o-cl;if(d>-0.15&&d<0.6&&(b===null||Math.abs(d)<Math.abs(b)))b=d;});return b;}).filter(x=>x!==null).sort((a,b)=>a-b);
-  if(offs.length<5){say(`Only ${offs.length} of 8 plucks were heard. Play a little louder, keep the room quiet, and try again.`);return;}
+  if(offs.length<5){say(`Only ${offs.length} of 8 plucks were heard. Check the guitar is on and its volume is up, then try again.`);return;}
   const med=offs[Math.floor(offs.length/2)],spread=offs[offs.length-1]-offs[0];
   S.latency=Math.round(med*1000)/1000;persistSettings();
   releaseMic();
-  say(`Done: your earphones and microphone add ${Math.round(med*1000)} ms. Scores now allow for that.${spread>0.12?" Your plucks varied quite a bit; calibrate again if scores feel off.":""}`);
+  say(`Done: the sound path adds ${Math.round(med*1000)} ms. Scores now allow for that.${spread>0.12?" Your plucks varied quite a bit; calibrate again if scores feel off.":""}`);
   const lv=document.getElementById("latV");if(lv)lv.textContent=Math.round(med*1000)+" ms";
 }
 /* Sound-route finder: some phones go silent while the microphone is on. Try each way of playing sound and keep the one you can hear. */

@@ -159,7 +159,7 @@ async function connect(deviceId){
   const id=tr&&tr.getSettings?tr.getSettings().deviceId:"";
   // first time, the labels only appear after permission: if we opened the default mic but a USB input exists, switch to it
   if(!deviceId){const g=guessGuitar();if(g&&g!==id){LS.set("gsInputId",g);return connect(g);}}
-  if(id)LS.set("gsInputId",id);
+  if(id)LS.set("gsInputId",id);if(G.label)LS.set("gsInputLabel",G.label); // ids can change when the cable is replugged: the label finds it again
   tr.onended=()=>{G.err="The guitar input stopped. Check the cable and that the guitar is still on.";disconnect();};
   const c=audioCtx();G.src=c.createMediaStreamSource(G.stream);G.an=c.createAnalyser();G.an.fftSize=4096;G.an.smoothingTimeConstant=0;
   G.buf=new Float32Array(G.an.fftSize);G.src.connect(G.an);
