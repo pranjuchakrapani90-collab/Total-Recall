@@ -250,7 +250,7 @@ details.more[open] > * + *{margin-top:10px}
 .score.pass{background:var(--good-soft);border-color:var(--good)}.score.pass > b{color:var(--good)}
 .score.fail{background:var(--bg)}.score.fail > b{color:var(--bad)}
 .sh{font-weight:600}.sd{font-size:13px;color:var(--muted)}
-.col.r-ok{background:var(--good-soft)}.col.r-bad{background:#f8d7d3}.col.r-miss{background:var(--bg);outline:1px dashed var(--line)}
+.col.r-ok{background:var(--good-soft)}.col.r-bad{background:#f8d7d3}.col.r-miss{background:var(--bg);outline:1px dashed var(--line)}.col.r-late{background:#fef3c7}
 .loading{padding:30px 18px;text-align:center;color:var(--muted);background:var(--paper);border:1px dashed var(--line);border-radius:12px}
 @media (prefers-reduced-motion:reduce){.progress i{transition:none}}
 
@@ -315,7 +315,8 @@ select,input[type=range],input[type=checkbox]{accent-color:var(--accent)}
 .hok{color:var(--good)}.hbad{color:var(--bad)}
 .strip{display:flex;flex-wrap:wrap;gap:3px}
 .strip i{width:12px;height:12px;border-radius:3px;background:#e5e7eb}
-.strip i.ok{background:#10b981}.strip i.bad{background:#ef4444}.strip i.miss{background:#fff;outline:1.5px dashed #9ca3af}
+.strip i.ok{background:#10b981}.strip i.bad{background:#ef4444}.strip i.miss{background:#fff;outline:1.5px dashed #9ca3af}.strip i.late{background:#f59e0b}
+.skey{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:#6b7280;margin-top:6px}.skey i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 .res:empty{display:none}
 .res{display:flex;flex-direction:column;gap:8px}
 
@@ -2518,7 +2519,8 @@ const midiName=m=>NOTE[((m%12)+12)%12]+(Math.floor(m/12)-1);
 
 /* ----- Tests: live note-by-note feedback while you play, then a final score ----- */
 const pitchOk=(d,m)=>d.midi===m||Math.abs(d.midi-m)===12||(d.alts||[]).some(a=>a===m||Math.abs(a-m)===12);
-const winOf=(e,wide)=>wide?0.35:Math.max(0.12,Math.min(0.25,e.gap*0.5));
+/* timing window: grows with the gap between notes, so slow tempos get more room (11 Dec 2026) */
+const winOf=(e,wide)=>wide?0.35:Math.max(0.12,Math.min(0.35,e.gap*0.45));
 function testExpected(p){ // absolute time, pitch and fret of every note you must play
   const out=[];p.ev.forEach((e,k)=>{if(e.rest)return;let m,s,f;
     if(e.m!=null){m=e.m;[s,f]=(e.sf||"0-0").split("-").map(Number);}else{const n=posData.notes[e.n];m=n.m;s=n.s;f=n.f;}
@@ -2540,7 +2542,7 @@ function toneHit(ct){ // is one of our click tones (1200 or 1800 Hz) clearly pre
 function liveInit(p){
   p.exp=testExpected(p);L.fmin=440*Math.pow(2,(Math.min(...p.exp.map(e=>e.m))-3-69)/12);
   p.live={st:new Array(p.exp.length).fill(null),seen:new Set(),offs:[],off:S.latency!=null?S.latency:0.18,heard:null,ui:0};
-  document.querySelectorAll(`.col[data-id="${p.id}"]`).forEach(c=>c.classList.remove("r-ok","r-bad","r-miss"));
+  document.querySelectorAll(`.col[data-id="${p.id}"]`).forEach(c=>c.classList.remove("r-ok","r-bad","r-miss","r-late"));
   const tp=document.getElementById("tp-"+p.id),res=document.getElementById("res-"+p.id);
   if(res)res.innerHTML="";
   if(tp){tp.hidden=false;tp.innerHTML=`<div class="lv"><span class="rec">● Listening</span><span id="lvMsg-${p.id}" class="lvmsg">Get ready: count-in…</span><span class="meter"><i id="lvMeter-${p.id}"></i></span></div>
@@ -2550,7 +2552,7 @@ function liveInit(p){
 }
 function mark(p,i,st){
   const chip=document.querySelector(`#strip-${p.id} i[data-i="${i}"]`);if(chip)chip.className=st;
-  {const c=document.querySelector(`.col[data-id="${p.id}"][data-k="${p.exp[i].k}"]`);if(c){c.classList.remove("r-ok","r-bad","r-miss");c.classList.add("r-"+st);}}
+  {const c=document.querySelector(`.col[data-id="${p.id}"][data-k="${p.exp[i].k}"]`);if(c){c.classList.remove("r-ok","r-bad","r-miss","r-late");c.classList.add("r-"+st);}}
 }
 function liveUpdate(p){
   const now=ctx.currentTime,lv=p.live,X=p.exp,wide=lv.offs.length<3;
@@ -2588,13 +2590,27 @@ function liveUpdate(p){
   }
   if(now>X[X.length-1].t+lv.off+0.9){p.complete=true;stop();}
 }
+/* Final scoring (11 Dec 2026):
+   1. the expected time follows your own timing: after each right note the delay is re-measured from your last few notes,
+      so a slow drift ahead or behind no longer turns everything after it into "missed";
+   2. the window grows with the gap between notes (up to 0.35 s), so slow tempos get more room;
+   3. a missed note that you did play with the right pitch, just too early or late, is shown amber with how far off it was. */
+const winFin=e=>Math.max(0.08,Math.min(0.35,e.gap*0.45));
 function matchAt(X,dets,off){
-  const used=new Set();let ok=0;
-  const res=X.map(e=>{const w=Math.max(0.08,Math.min(0.2,e.gap*0.45)),target=e.t+off;let bi=-1,bs=1e9;
+  const used=new Set(),recent=[];let ok=0,loc=off,drift=0;
+  const res=X.map(e=>{const w=winFin(e),target=e.t+loc;let bi=-1,bs=1e9;
     dets.forEach((d,j)=>{if(used.has(j))return;const dd=Math.abs(d.t-target);if(dd>w)return;const sc=dd-(pitchOk(d,e.m)?1:0);if(sc<bs){bs=sc;bi=j;}});
-    if(bi<0)return {k:e.k,st:"miss",want:e.m,s:e.s,f:e.f};used.add(bi);const d=dets[bi],good=pitchOk(d,e.m);if(good)ok++;
+    if(bi<0)return {k:e.k,st:"miss",want:e.m,s:e.s,f:e.f,t:e.t,loc};used.add(bi);const d=dets[bi],good=pitchOk(d,e.m);
+    if(good){ok++;recent.push(d.t-e.t);if(recent.length>4)recent.shift();
+      const so=[...recent].sort((a,b)=>a-b),med=so[so.length>>1];loc=Math.max(off-0.6,Math.min(off+0.6,med));
+      if(Math.abs(loc-off)>Math.abs(drift))drift=loc-off;}
     return {k:e.k,st:good?"ok":"bad",want:e.m,s:e.s,f:e.f,heard:d.midi,dt:d.t-target};});
-  return {ok,res,used};
+  return {ok,res,used,drift};
+}
+function markOffTime(best,dets){ // right pitch, wrong time: within a second of where it belonged and not used by any other note
+  best.res.forEach(r=>{if(r.st!=="miss")return;const target=r.t+r.loc;let bj=-1,bd=1e9;
+    dets.forEach((d,j)=>{if(best.used.has(j)||!pitchOk(d,r.want))return;const dd=Math.abs(d.t-target);if(dd<=1&&dd<bd){bd=dd;bj=j;}});
+    if(bj>=0){best.used.add(bj);r.st="late";r.dt=dets[bj].t-target;r.heard=dets[bj].midi;}});
 }
 function finalScore(p){
   const X=p.exp,dets=L.notes.filter(d=>d.t>=p.testStart-0.3&&d.t<=X[X.length-1].t+1.2),cal=S.latency!=null;
@@ -2602,9 +2618,11 @@ function finalScore(p){
   let best=null;
   for(let off=lo;off<=hi+1e-9;off+=0.01){const r=matchAt(X,dets,off);
     if(!best||r.ok>best.ok||(r.ok===best.ok&&Math.abs(off-prior)<Math.abs(best.off-prior)))best={...r,off};}
+  markOffTime(best,dets);
   const ok=best.res.filter(r=>r.st==="ok"),dts=ok.map(r=>r.dt);
   return {score:Math.round(ok.length/X.length*100),ok:ok.length,total:X.length,bad:best.res.filter(r=>r.st==="bad").length,
-    miss:best.res.filter(r=>r.st==="miss").length,extra:dets.length-best.used.size,delay:Math.round(best.off*1000),cal,
+    miss:best.res.filter(r=>r.st==="miss").length,late:best.res.filter(r=>r.st==="late").length,extra:dets.length-best.used.size,
+    delay:Math.round(best.off*1000),drift:Math.round(best.drift*1000),cal,
     avgDt:dts.length?Math.round(dts.reduce((a,b)=>a+b,0)/dts.length*1000):0,res:best.res,at:new Date().toISOString()};
 }
 async function startTest(id){
@@ -2643,14 +2661,17 @@ function noteMuted(id){const el=document.getElementById("res-"+id);if(el)el.inse
 const lastResult={};
 function paintResult(id,r,scroll){
   if(!r)return;
-  r.res.forEach(x=>{const c=document.querySelector(`.col[data-id="${id}"][data-k="${x.k}"]`);if(c){c.classList.remove("r-ok","r-bad","r-miss");c.classList.add("r-"+x.st);}});
+  r.res.forEach(x=>{const c=document.querySelector(`.col[data-id="${id}"][data-k="${x.k}"]`);if(c){c.classList.remove("r-ok","r-bad","r-miss","r-late");c.classList.add("r-"+x.st);}});
   const el=document.getElementById("res-"+id);if(!el)return;
-  const pass=r.score>=S.pass,wrong=r.res.filter(x=>x.st!=="ok"),probs=wrong.slice(0,6).map(x=>`line ${x.s} fret ${x.f} (${midiName(x.want)}): ${x.st==="miss"?"not heard":"heard "+midiName(x.heard)}`);
-  const timing=r.cal?`timing ${r.avgDt>0?"+":""}${r.avgDt} ms on average`:`delay measured at ${r.delay} ms; tap Calibrate timing in Settings for stricter timing`;
+  const pass=r.score>=S.pass,wrong=r.res.filter(x=>x.st!=="ok"),ms=v=>`${Math.abs(Math.round(v*1000))} ms ${v<0?"early":"late"}`,
+    probs=wrong.slice(0,6).map(x=>`line ${x.s} fret ${x.f} (${midiName(x.want)}): ${x.st==="miss"?"not heard":x.st==="late"?"right note, "+ms(x.dt):"heard "+midiName(x.heard)}`);
+  const timing=(r.cal?`timing ${r.avgDt>0?"+":""}${r.avgDt} ms on average`:`delay measured at ${r.delay} ms; tap Calibrate timing in Settings for stricter timing`)
+    +(Math.abs(r.drift||0)>=80?` · you drifted up to ${Math.abs(r.drift)} ms ${r.drift>0?"behind":"ahead of"} the beat`:"");
   el.innerHTML=`<div class="score ${pass?"pass":"fail"}"><b>${r.score}%</b><div><div class="sh">${r.score>=95?"Clean run 👏":r.score>=75?"Passed. Tidy the red notes next time.":"Below 75%: slow it down and go again."}</div>
-    <div class="sd">${r.ok} of ${r.total} notes right · ${r.bad} wrong · ${r.miss} missed${r.extra?` · ${r.extra} extra`:""} · ${timing}</div>
+    <div class="sd">${r.ok} of ${r.total} notes right · ${r.bad} wrong${r.late?` · ${r.late} off time`:""} · ${r.miss} missed${r.extra?` · ${r.extra} extra`:""} · ${timing}</div>
     ${probs.length?`<div class="sd">${probs.join(" · ")}${wrong.length>6?" …":""}</div>`:""}</div></div>
-    <div class="strip">${r.res.map(x=>`<i class="${x.st}" title="${midiName(x.want)}"></i>`).join("")}</div>`;
+    <div class="strip">${r.res.map(x=>`<i class="${x.st}" title="${midiName(x.want)}${x.st==="late"?" · "+ms(x.dt):""}"></i>`).join("")}</div>
+    <div class="skey"><span><i style="background:#10b981"></i>right</span><span><i style="background:#ef4444"></i>wrong note</span><span><i style="background:#f59e0b"></i>right note, off time</span><span><i style="background:#fff;outline:1.5px dashed #9ca3af"></i>not heard</span></div>`;
   if(scroll)el.scrollIntoView({behavior:"smooth",block:"center"});
 }
 async function calibrate(){
