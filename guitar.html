@@ -1676,7 +1676,7 @@ function settingsHTML(){return `<details class="more"><summary>⚙️ Settings, 
 function scorePanel(){
   const has=!!inputId();
   return `<div class="listen"><h3>🎤 Scoring with the guitar</h3>
-    ${has?`<label class="chk" for="listen"><input type="checkbox" id="listen"${S.listen!==false?" checked":""}> Show <b>Play &amp; score</b> on the box and pattern cards</label>
+    ${has?`<label class="chk" for="listen"><input type="checkbox" id="listen"${S.listen!==false?" checked":""}> Score me: the bottom bar's ▶ Play becomes ▶ Play &amp; score on the box and pattern steps</label>
     <label class="chk" for="hearNotes"><input type="checkbox" id="hearNotes"${S.hearNotes?" checked":""}> Play the notes and backing chords while I'm scored (off: click only)</label>
     <div class="lrow"><button type="button" data-calibrate="1">Calibrate timing</button><span class="tnote">Delay: <b id="latV">${S.latency!=null?Math.round(S.latency*1000)+" ms":"not calibrated yet"}</b></span></div>
     <p class="tnote" id="calStatus">With the guitar plugged in and what you practise with on your ears, tap Calibrate: listen to 4 clicks, then pick one note on each of the next 8. Redo it if you change earphones.</p>`
@@ -1730,7 +1730,7 @@ function ownItemView(j){
     </div></div>
     ${barsBar(id,E)}
     <div class="tabscroll"><div class="tab${barSel[selKey(id)]?" hassel":""}">${tabHTML(E,id)}</div></div>
-    ${scoreOn()?`<div class="btns">${testBtn(id)}</div>`:""}${testPanel(id,keyOf(today.items[j]))}
+    ${testPanel(id,keyOf(today.items[j]))}
     <p class="eartip">${(tip0=pi*3,earTip(sh,j))}</p>
     <details class="more"><summary>Your pattern as written, space and drums</summary>
       <div class="tabscroll"><div class="tab mini">${tabHTML(W0,"pv"+pi)}</div></div>
@@ -1902,11 +1902,12 @@ function listenPanel(){
 /* Scoring through the guitar's USB input (11 Dec 2026): the input chosen on the Guitar Input page (gsInputId) is used, never the phone mic */
 function inputId(){try{return JSON.parse(localStorage.getItem("gsInputId")||'""')||"";}catch(e){return "";}}
 const scoreOn=()=>S.listen!==false&&!!inputId();
-function testBtn(id){return scoreOn()?`<button type="button" class="tbtn" data-test="${id}">🎤 Play &amp; score</button>`:"";}
+function testBtn(id){return "";} // Play & score is the bottom bar's Play button (11 Dec 2026)
+const scoredId=m=>scoreOn()&&(m==="pos"||/^i\d+$/.test(m||""));
 function testPanel(id,key){
   const sc=today.scores&&today.scores[key];
   if(!scoreOn())return `<p class="howto"><b>▶ Play</b> in the bar at the bottom: the trainer plays it for you with the backing. Play along from the tab, and tap Done when it feels right.</p>`;
-  return `<p class="howto"><b>🎤 Play &amp; score</b>: after a count-in, play it on the guitar while Guitar Studio listens through the USB cable and checks every note${S.hearNotes?"; you hear the notes and backing at the same time":"; you hear only the click"}. 75% or more marks it done and moves you to the next step; below that, go again (or tap Done yourself).${sc?` <span class="best">Best so far: ${sc.best}% · last ${sc.last}% · ${sc.tries} ${sc.tries===1?"try":"tries"}</span>`:""}</p>
+  return `<p class="howto"><b>▶ Play &amp; score</b> (bottom bar): after a count-in, play it on the guitar while Guitar Studio listens through the USB cable and checks every note${S.hearNotes?"; you hear the notes and backing at the same time":"; you hear only the click"}. 75% or more marks it done and moves you to the next step; below that, go again (or tap Done yourself).${sc?` <span class="best">Best so far: ${sc.best}% · last ${sc.last}% · ${sc.tries} ${sc.tries===1?"try":"tries"}</span>`:""}</p>
   <div class="tpanel" id="tp-${id}" hidden></div><div class="res" id="res-${id}"></div>`;
 }
 const gateOk=key=>true;
@@ -2351,7 +2352,7 @@ function setNowbar(){
   const nb=document.getElementById("nowbar");if(!nb)return;const m=mainId(),show=!!m||!!play;nb.hidden=!show;nb.classList.toggle("playing",!!play);document.body.classList.toggle("hasbar",show);
   if(paused&&paused.id!==m)paused=null;
   const pz=paused&&!play;
-  const pb=document.getElementById("nbPlay");if(pb){pb.textContent=play?"■ Stop":pz?"▶ Resume":"▶ Play";pb.classList.toggle("on",!!play);pb.disabled=!play&&!m;}
+  const pb=document.getElementById("nbPlay");if(pb){pb.textContent=play?"■ Stop":scoredId(m)?"▶ Play & score":pz?"▶ Resume":"▶ Play";pb.classList.toggle("on",!!play);pb.disabled=!play&&!m;}
   const pa=document.getElementById("nbPause");if(pa)pa.hidden=!(play&&!play.test&&!play.ro);
   const rs=document.getElementById("nbRestart");if(rs)rs.hidden=!pz;
   const bp=document.getElementById("nbBpm");if(bp){bp.hidden=!m&&!play;bp.textContent="♩"+curTempo;}
@@ -2813,7 +2814,7 @@ document.addEventListener("click",e=>{
   const g=e.target.closest("[data-go]");if(g){const v=g.dataset.go;go(/^\d$/.test(v)?Number(v):v);return;}
   if(e.target.closest("[data-gosess]")){if(today.free)ensureToday();go(firstOpen());return;}
   if(e.target.closest("[data-nbstop]")){stop();return;}
-  if(e.target.closest("[data-nbplay]")){if(play)stop();else{const m=mainId();if(m)start(m,false,false,paused&&paused.id===m?paused.bar:0);}return;}
+  if(e.target.closest("[data-nbplay]")){if(play)stop();else{const m=mainId();if(m&&scoredId(m))startTest(m);else if(m)start(m,false,false,paused&&paused.id===m?paused.bar:0);}return;}
   if(e.target.closest("[data-nbpause]")){pausePlay();return;}
   if(e.target.closest("[data-nbrestart]")){const m=mainId();paused=null;if(m)start(m,false);return;}
   if(e.target.closest("[data-resume]")){if(ctx)ctx.resume().catch(()=>{});return;}
