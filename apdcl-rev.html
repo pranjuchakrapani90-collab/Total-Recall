@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'"><script src="pos-guard.js"></script><script src="kvsync.js?v=20261211a" data-reload="apdcl-rev"></script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1c1b19">
+<title>APDCL Studio · Pranju OS</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+/* APDCL Studio. Same family as Health Studio: warm paper, charcoal header, hairline borders; amber as the section rule. */
+:root{--bg:#f6f5f1;--paper:#fff;--ink:#1c1b19;--muted:#6b6a64;--faint:#a3a198;--line:#e6e3db;--soft:#f0eee8;
+  --acc:#b45309;--acc-soft:#fbf3e4;--good:#15803d;--good-soft:#ecf7ef;--bad:#b91c1c;--bad-soft:#fdf0ee;--warn:#92400e;--warn-soft:#fbf3e4;--blue:#1e40af;--blue-soft:#eef2ff;
+  --body:system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+body.tr-ap{--tr-rule:#b45309}
+header{padding:calc(14px + env(safe-area-inset-top,0px)) 16px 0}
+.hin{max-width:900px;margin:0 auto}
+.backlink{font-size:13px;text-decoration:none}
+h1{font:750 clamp(26px,6vw,36px)/1.1 var(--body);margin:6px 0 2px}
+.sub{font-size:13px;margin:0 0 10px}
+.tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin:8px -16px 0;padding:0 12px 10px}
+.tabs::-webkit-scrollbar{display:none}
+.tabs a{flex:none;color:#b4b0a5;text-decoration:none;font:600 13.5px/1 var(--body);padding:9px 11px;border-radius:9px;white-space:nowrap}
+.tabs a.on{background:#f5f4ef;color:#1c1b19}
+.wrap{max-width:900px;margin:0 auto;padding:14px 12px 60px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:14px 16px;box-shadow:0 1px 2px #1c1b190a,0 4px 14px #1c1b190a;min-width:0}
+.card h2{font:700 16px/1.3 var(--body);margin:0 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.card h2 small{font:500 12px var(--body);color:var(--muted)}
+.card h3{font:700 13px/1.3 var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}
+.muted{color:var(--muted)}.small{font-size:13px}.mono{font-family:var(--mono)}
+.good{color:var(--good)}.bad{color:var(--bad)}.warnc{color:var(--warn)}
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bar .st{font-size:12.5px;color:var(--muted);flex:1;min-width:0}
+button{font:600 14px var(--body);border:0;border-radius:10px;padding:9px 14px;background:var(--acc);color:#fff;cursor:pointer}
+button.ghost{background:var(--acc-soft);color:var(--acc)}
+button.plain{background:var(--soft);color:var(--ink)}
+button.danger{background:var(--bad-soft);color:var(--bad)}
+button.mini{padding:6px 10px;font-size:12.5px;border-radius:8px}
+button:disabled{opacity:.5}
+input,select,textarea{font:16px var(--body);border:1px solid var(--line);border-radius:10px;padding:9px 10px;background:var(--paper);color:var(--ink);width:100%;min-width:0}
+textarea{min-height:90px;font:14px var(--mono)}
+.note{background:var(--warn-soft);color:var(--warn);border-radius:12px;padding:9px 12px;font-size:13px}
+.info{background:var(--blue-soft);color:var(--blue);border-radius:12px;padding:9px 12px;font-size:13px}
+.err{background:var(--bad-soft);color:#7f1d1d;border-radius:12px;padding:10px 12px;font-size:13.5px}
+.flags{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.flags li{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:7px 10px;font-size:13px}
+.hero{border-top:4px solid var(--acc)}
+.big{font:780 44px/1 var(--body);letter-spacing:-.02em}
+.big small{font:600 15px var(--body);color:var(--muted);margin-left:6px;letter-spacing:0}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(max-width:560px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--soft);border-radius:12px;padding:9px 10px;min-width:0}
+.kpi .l{font:600 10.5px/1.25 var(--body);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.kpi .v{font:750 20px/1.25 var(--body);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi .s{font-size:12px;color:var(--muted);margin-top:1px}
+.kpi.a{background:var(--acc-soft)}
+.tw{overflow-x:auto;margin:0 -4px;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font:600 11px/1.2 var(--body);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);vertical-align:bottom}
+th:first-child,td:first-child{text-align:left;white-space:normal;min-width:110px}
+tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+tr.sub td{color:var(--muted);font-size:12.5px}
+td.dl{text-align:right}
+.pill{display:inline-block;font:600 11px/1 var(--body);padding:4px 7px;border-radius:99px;background:var(--soft);color:var(--muted)}
+.pill.good{background:var(--good-soft);color:var(--good)}.pill.bad{background:var(--bad-soft);color:var(--bad)}.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:640px){.row2{grid-template-columns:1fr}}
+.status{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;font-size:13.5px;align-items:baseline}
+.status b{font-weight:650}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:var(--muted);font-size:14px}
+.drop.over{border-color:var(--acc);background:var(--acc-soft)}
+.log{font:12.5px/1.5 var(--mono);white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:8px 10px;max-height:240px;overflow:auto}
+.irca{display:flex;gap:6px;align-items:center}
+.irca input{width:110px;padding:6px 8px;font-size:15px}
+.msel{display:flex;gap:8px;align-items:center}
+.msel select{width:auto;padding:6px 8px;font-size:14px}
+.empty{color:var(--muted);font-size:14px;text-align:center;padding:24px 8px}
+</style>
+<link rel="stylesheet" href="tr-theme.css?v=20261020">
+</head><body class="tr-ap">
+<header><div class="hin">
+  <a class="backlink" href="./">← Home</a>
+  <h1>APDCL Studio</h1>
+  <p class="sub muted" id="hsub">Bilasipara ESD · ARMS reports in, figures out</p>
+  <nav class="tabs" id="tabs"></nav>
+</div></header>
+<main class="wrap">
+  <div class="bar"><span class="st" id="st"></span><span class="msel" id="msel"></span></div>
+  <div id="err" class="err" hidden></div>
+  <div id="out"></div>
+</main>
+<script src="apdcl-rev.js?v=20261211a"></script>
+<script>
+"use strict";
+/* APDCL Studio · the SDE's own revenue studio (11 Dec 2026).
+   Totals for every month live in localStorage "apdcl-rev", which kvsync carries to the other phone.
+   Consumer-level rows (MRR, billing status, penalty bills, receipts…) stay in this phone's IndexedDB:
+   they are large, and they are only needed for the downloadable lists. */
+const A=window.ApdclRev,U=A.util,KEY="apdcl-rev",LOCAL="apdcl-rev-local";
+const $=id=>document.getElementById(id);
+const TABS=[["home","Overview"],["be","BE"],["cons","Consumers"],["dues","Dues now"],["assess","Assessment"],["coll","Collection"],["prepaid","Prepaid"],["dtr","DTRs"],["up","Upload"]];
+
+/* ---------- storage ---------- */
+function load(){let x=null;try{x=JSON.parse(localStorage.getItem(KEY)||"null");}catch(e){}x=x&&typeof x==="object"?x:{};
+  x.settings=x.settings||{};x.months=x.months||{};x.ehd=x.ehd||{};x.com=x.com||{};x.uploads=x.uploads||{};return x;}
+function save(x){localStorage.setItem(KEY,JSON.stringify(x));}
+function settings(x){const d=A.DEF_SETTINGS,s=x.settings||{};return Object.assign({},d,{ghostDtrs:s.ghostDtrs&&s.ghostDtrs.length?s.ghostDtrs:d.ghostDtrs,prob:s.prob||[]});}
+function local(){try{return JSON.parse(localStorage.getItem(LOCAL)||"{}")||{};}catch(e){return {};}}
+function saveLocal(l){try{localStorage.setItem(LOCAL,JSON.stringify(l));}catch(e){}}
+let dbp=null;
+function db(){return dbp||(dbp=new Promise((res,rej)=>{const r=indexedDB.open("apdcl-rev",1);r.onupgradeneeded=()=>r.result.createObjectStore("d");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);}));}
+async function iget(k){const d=await db();return new Promise((res,rej)=>{const r=d.transaction("d").objectStore("d").get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+async function iput(k,v){const d=await db();return new Promise((res,rej)=>{const t=d.transaction("d","readwrite");t.objectStore("d").put(v,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error);});}
+async function iclear(){const d=await db();return new Promise((res,rej)=>{const t=d.transaction("d","readwrite");t.objectStore("d").clear();t.oncomplete=()=>res();t.onerror=()=>rej(t.error);});}
+
+/* ---------- formatting ---------- */
+const IN=new Intl.NumberFormat("en-IN",{maximumFractionDigits:0}),IN2=new Intl.NumberFormat("en-IN",{maximumFractionDigits:2});
+const num=x=>x===null||x===undefined||x===""?"—":IN.format(x);
+const pct=x=>x===null||x===undefined?"—":(+x).toFixed(2)+"%";
+const mu=x=>x===null||x===undefined?"—":(x/1e6).toFixed(3)+" MU";
+function inr(x){if(x===null||x===undefined)return "—";const a=Math.abs(x),sg=x<0?"−":"";
+  if(a>=1e7)return sg+"₹"+(a/1e7).toFixed(2)+" Cr";if(a>=1e5)return sg+"₹"+(a/1e5).toFixed(2)+" L";return sg+"₹"+IN.format(a);}
+const esc=s=>String(s===null||s===undefined?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ML=U.monthLabel;
+const dmy=d=>d?d.slice(8,10)+"."+d.slice(5,7)+"."+d.slice(0,4):"—";
+function table(head,rows,opt){opt=opt||{};return '<div class="tw"><table><thead><tr>'+head.map(h=>"<th>"+h+"</th>").join("")+"</tr></thead><tbody>"+
+  rows.map(r=>'<tr class="'+(r.cls||"")+'">'+r.c.map(c=>"<td>"+c+"</td>").join("")+"</tr>").join("")+"</tbody></table></div>";}
+
+/* ---------- months ---------- */
+function monthsList(x){const s=new Set([...Object.keys(x.months),...Object.keys(x.ehd),...Object.keys(x.com)]);return [...s].filter(Boolean).sort().reverse();}
+let sel=null;
+function curMonth(x){const ms=monthsList(x);if(sel&&ms.includes(sel))return sel;const withMrr=ms.filter(m=>x.months[m]&&x.months[m].mrr);sel=withMrr[0]||ms[0]||null;return sel;}
+
+/* ---------- reading files ---------- */
+function loadXlsx(){return window.XLSX?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";s.onload=res;s.onerror=()=>rej(new Error("couldn't load the spreadsheet reader (are you online?)"));document.head.appendChild(s);});}
+async function readSheets(f){const buf=await f.arrayBuffer();let wb;
+  try{wb=XLSX.read(buf,{type:"array",cellDates:true,dense:true});}catch(e){throw new Error("couldn't open "+f.name+": "+e.message);}
+  return wb.SheetNames.map(n=>({name:n,rows:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:""})}));}
+let logLines=[];
+function log(t){logLines.push(t);const l=$("ulog");if(l){l.hidden=false;l.textContent=logLines.join("\n");l.scrollTop=l.scrollHeight;}$("st").textContent=t;}
+async function handleFiles(files){logLines=[];$("err").hidden=true;
+  try{await loadXlsx();}catch(e){showErr(e.message);return;}
+  for(const f of files){try{log("Reading "+f.name+"…");await new Promise(r=>setTimeout(r,30));const sheets=await readSheets(f);
+      const d=A.detect(sheets,f.name);if(!d){log("✗ "+f.name+": not a report I know. Is it an ARMS export?");continue;}
+      log("· "+f.name+" → "+d.label);await take(d,sheets,f.name);}
+    catch(e){log("✗ "+f.name+": "+(e&&e.message||e));console.error(e);}}
+  log("Done.");render();}
+function stamp(x,kind,file,note){x.uploads[kind]={at:new Date().toISOString(),file:file,note:note||""};}
+
+async function take(d,sheets,file){const x=load(),set=settings(x),sh=sheets[d.sheet];
+  if(d.kind==="mrr"){const m=A.parseMrr(sh,d.h);if(!m.month)throw new Error("no month in the MRR");
+    await iput("mrr:"+m.month,m.consumers);const L=local();L.mrr=[...new Set([...(L.mrr||[]),m.month])].sort();saveLocal(L);
+    stamp(x,"mrr",file,ML(m.month)+" · "+num(m.consumers.length)+" consumers");save(x);await recomputeMonth(m.month);sel=m.month;
+    log("  "+ML(m.month)+": "+num(m.consumers.length)+" consumers, "+num(load().months[m.month].mrr.units.total)+" units billed");}
+  else if(d.kind==="mrrCom"){const c=A.parseCom(sh,d.h);x.com[c.month]=c;stamp(x,"mrrCom",file,ML(c.month));save(x);log("  "+ML(c.month)+": "+num(c.total.cons)+" consumers, "+num(c.total.units)+" units");}
+  else if(d.kind==="ehd"){const e=A.parseEhd(sheets,set);if(!e.injMonth||e.net===null)throw new Error("couldn't find the month or "+set.esd+"'s net energy");
+    x.ehd[e.billedMonth]=e;stamp(x,"ehd",file,ML(e.injMonth)+" injection");save(x);
+    log("  "+set.esd+" injection "+ML(e.injMonth)+" (billed "+ML(e.billedMonth)+"): "+num(e.net)+" kWh, "+Object.keys(e.feeders).length+" feeders");}
+  else if(d.kind==="bps"){const b=A.parseBps(sh,d.h);await iput("bps",b);stamp(x,"bps",file,"payments to "+dmy(b.asOf));save(x);
+    log("  "+num(b.consumers.length)+" postpaid consumers, payments to "+dmy(b.asOf));await recomputeLocal();}
+  else if(d.kind==="penalty"){const bills=A.parsePenalty(sh,d.h),old=(await iget("penalty"))||{};let add=0,upd=0;bills.forEach(b=>{if(old[b.bill])upd++;else add++;old[b.bill]=b;});
+    await iput("penalty",old);stamp(x,"penalty",file,add+" new, "+upd+" updated");save(x);log("  "+bills.length+" bills: "+add+" new, "+upd+" updated");await recomputeLocal();}
+  else if(d.kind==="coll"){const rs=A.parseColl(sh,d.h),old=(await iget("coll"))||{};let add=0;rs.forEach(r=>{if(!old[r.key])add++;old[r.key]=r;});
+    await iput("coll",old);stamp(x,"coll",file,add+" new receipts");save(x);log("  "+rs.length+" receipts ("+add+" new)");await recomputeLocal();}
+  else if(d.kind==="mis"){const rs=A.parseMis(sh,d.h),old=(await iget("mis"))||{};rs.forEach(r=>old[r.key]=r);await iput("mis",old);
+    stamp(x,"mis",file,rs.length+" rows");save(x);log("  "+rs.length+" collector-days");await recomputeLocal();}
+  else if(d.kind==="negbal"){const nb=A.parseNegbal(sh,d.h);await iput("negbal",nb);x.negbal=A.summariseNegbal(nb,set);stamp(x,"negbal",file,"as on "+dmy(nb.asOf));save(x);
+    log("  "+num(x.negbal.n)+" consumers in negative balance, "+inr(x.negbal.amt));}
+  else if(d.kind==="conv"){const c=A.parseConv(sh,d.h);await iput("conv",c);x.conv=A.summariseConv(c);stamp(x,"conv",file,num(c.length)+" consumers");save(x);log("  "+num(c.length)+" converted consumers");}
+  else if(d.kind==="dtr"){const t=A.parseDtr(sh,d.h);await iput("dtr",t);x.dtr=A.summariseDtr(t);stamp(x,"dtr",file,num(t.length)+" DTRs");save(x);log("  "+num(t.length)+" DTRs");}
+  else if(d.kind==="ghost"){const g=A.parseGhost(sh,d.h);x.settings.prob=[...new Set(g)];stamp(x,"ghost",file,g.length+" consumers");save(x);log("  "+g.length+" probable ghost consumers");await recomputeLocal();}}
+
+/* figures that depend on more than one report: redo them from this phone's rows */
+async function recomputeMonth(m){const x=load(),set=settings(x),cons=await iget("mrr:"+m);if(!cons)return;
+  const bps=await iget("bps"),mt={};if(bps)bps.consumers.forEach(c=>mt[c.no]=c.meterType);
+  const mrr={month:m,consumers:cons},sum=A.summariseMrr(mrr,set,mt),bills=Object.values((await iget("penalty"))||{});
+  const ma=A.matchAssessment(mrr,bills);x.months[m]=Object.assign({},x.months[m],{mrr:sum,match:{matched:ma.matched,units:ma.units,noBill:ma.noBill.length,unmatched:ma.unmatched.length,penaltyBills:bills.length}});save(x);}
+async function recomputeLocal(){const L=local();for(const m of (L.mrr||[]))await recomputeMonth(m);
+  const x=load(),set=settings(x),bills=Object.values((await iget("penalty"))||{}),coll=Object.values((await iget("coll"))||{}),mis=Object.values((await iget("mis"))||{});
+  if(bills.length)x.penalty=A.penaltyMonths(bills);if(coll.length)x.coll=A.collMonths(coll);
+  if(mis.length){const M={};mis.forEach(r=>{const k=r.date.slice(0,7),o=M[k]||(M[k]={month:k,total:0,days:{},by:{}});o.total+=r.total;o.days[r.date]=1;o.by[r.collector]=(o.by[r.collector]||0)+r.total;});
+    x.mis=Object.values(M).map(o=>({month:o.month,total:U.r2(o.total),days:Object.keys(o.days).length,by:o.by})).sort((a,b)=>a.month<b.month?1:-1);}
+  const bps=await iget("bps");if(bps){const lastM=(L.mrr||[]).slice(-1)[0],cons=lastM?await iget("mrr:"+lastM):null,types={};if(cons)cons.forEach(c=>types[c.no]=c.type);
+    x.bps=A.summariseBps(bps,set,cons?types:null,coll);x.bps.mrrMonth=lastM||"";}
+  save(x);}
+
+/* ---------- lists (this phone only) ---------- */
+function csv(name,head,rows){const q=v=>{v=v===null||v===undefined?"":String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+  const t="﻿"+[head,...rows].map(r=>r.map(q).join(",")).join("\r\n"),a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download=name.replace(/[^\w .-]+/g,"_")+".csv";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500);}
+async function needRows(k,what){const v=await iget(k);if(!v){alert("The "+what+" was uploaded on your other phone. Lists stay on the phone that read the file: upload it here too to download this list.");return null;}return v;}
+const DL={
+  async group(m,g){const cons=await needRows("mrr:"+m,"MRR for "+ML(m));if(!cons)return;const x=load(),set=settings(x),bps=await iget("bps"),mt={},bp={};
+    if(bps)bps.consumers.forEach(c=>{mt[c.no]=c.meterType;bp[c.no]=c;});const st={ghost:{},prob:{}};set.ghostDtrs.forEach(d=>st.ghost[String(d).toUpperCase()]=1);set.prob.forEach(p=>st.prob[U.cno(p)]=1);
+    const want=g==="monitored"?["normalN","normalS","tdcN","tdcS"]:g==="ghost"?["ghdt","prob"]:[g];
+    const rows=cons.filter(c=>want.includes(A.group(c,set,st.ghost,st.prob,mt))).sort((a,b)=>b.out-a.out)
+      .map(c=>[c.no,c.name,c.addr,c.ph,c.catName,c.load,c.type,(mt[c.no]||""),c.dtr,c.feeder,c.meter,c.bill,c.units,c.out,bp[c.no]?bp[c.no].out:"",c.payDate]);
+    csv("APDCL "+g+" "+m,["Consumer no","Name","Address","Phone","Category","Load kW","MRR type","Meter type","DTR","Feeder","Meter status","Bill type","Units","MRR outstanding","Billing-status outstanding","Last payment"],rows);},
+  async notBilled(m){const cons=await needRows("mrr:"+m,"MRR for "+ML(m));if(!cons)return;
+    csv("Not billed "+m,["Consumer no","Name","Address","Type","DTR","Feeder","Meter status","Outstanding"],cons.filter(c=>c.bill==="Not Billed").map(c=>[c.no,c.name,c.addr,c.type,c.dtr,c.feeder,c.meter,c.out]));},
+  async assess(m){const cons=await needRows("mrr:"+m,"MRR for "+ML(m));if(!cons)return;const bills=Object.values((await iget("penalty"))||{}),by={};bills.forEach(b=>(by[b.no]||(by[b.no]=[])).push(b));
+    csv("Assessment realised "+m,["Consumer no","Name","Type","Assessment units","Assessment demand","Assessment paid","Bill(s) found","Detected − recorded on bill"],
+      cons.filter(c=>c.au||c.assDem).map(c=>[c.no,c.name,c.type,c.au,c.assDem,c.assPay,(by[c.no]||[]).map(b=>b.bill).join(" "),(by[c.no]||[]).map(b=>U.r2(b.det-b.rec)).join(" ")]));},
+  async dues(kind){const b=await needRows("bps","Billing Payment Status");if(!b)return;const x=load(),set=settings(x),coll=Object.values((await iget("coll"))||{}),L=local(),lastM=(L.mrr||[]).slice(-1)[0],cons=lastM?await iget("mrr:"+lastM):null,types={};
+    if(cons)cons.forEach(c=>types[c.no]=c.type);const pays={};coll.forEach(r=>{if(r.type==="ENERGY BILL")(pays[r.no]||(pays[r.no]=[])).push(r);});
+    const st={ghost:{},prob:{}};set.ghostDtrs.forEach(d=>st.ghost[String(d).toUpperCase()]=1);set.prob.forEach(p=>st.prob[U.cno(p)]=1);
+    const rows=[];b.consumers.forEach(c=>{const t=types[c.no]||(c.conn==="RUNNING"?"NORMAL":c.conn),mt={};mt[c.no]=c.meterType;const g=A.group({no:c.no,type:t,dtr:c.dtr},set,st.ghost,st.prob,mt);
+      const since=(pays[c.no]||[]).filter(p=>p.date>b.asOf||(p.date===b.asOf&&(c.lastPay||"")<b.asOf)).reduce((s,p)=>s+p.amt,0),due=U.r2(c.out-since);
+      if(kind==="monitored"&&!/^(normal|tdc)/.test(g))return;if(kind==="10k"&&(!/^(normal|tdc)/.test(g)||due<=10000))return;if(kind==="govt"&&!(c.govt&&/^(normal|tdc)/.test(g)))return;
+      rows.push([c.no,c.name,c.addr,c.ph,c.cat,t,c.conn,c.meterType,c.dtr,c.dtrName,c.feederName,c.out,since||"",due,dmy(c.lastPay),c.lastPayAmt,c.indexed?"Yes":"No",c.lat||"",c.lng||""]);});
+    rows.sort((a,b)=>b[13]-a[13]);csv("Dues "+kind+" "+b.asOf,["Consumer no","Name","Address","Mobile","Category","MRR type","Billing-status connection","Meter type","DTR","DTR name","Feeder","Outstanding in report","Paid since","Dues now","Last payment","Last payment amt","Indexed","Lat","Lng"],rows);},
+  async penalty(state){const all=await needRows("penalty","Penalty report");if(!all)return;
+    const rows=Object.values(all).map(b=>[b,A.billFigures(b)]).filter(([b,f])=>state==="all"||f.state===state||(state==="open"&&(f.state==="unpaid"||f.state==="part")))
+      .sort((a,b)=>a[0].date<b[0].date?1:-1).map(([b,f])=>[b.bill,dmy(b.date),b.no,b.name,b.addr,b.kind==="theft"?"Theft / tampering":"Non-existing consumer",b.det,b.rec,f.units,f.gross,b.compound,f.paid,f.adj,f.left,f.state,b.by]);
+    csv("Penalty bills "+state,["Bill no","Bill date","Consumer no","Name","Address","Type","Detected units","Recorded units","Assessed units","Bill gross","Compounding","Paid","Adjusted to balance","Left","State","Prepared by"],rows);},
+  async negbal(min){const nb=await needRows("negbal","negative balance list");if(!nb)return;
+    csv("Negative balance "+nb.asOf,["Consumer no","Name","Address","Category","Mobile","Department","Balance","Last recharge","Last recharge amt","Last reading"],
+      nb.consumers.filter(c=>c.bal<-(min||0)).sort((a,b)=>a.bal-b.bal).map(c=>[c.no,c.name,c.addr,c.cat,c.ph,c.dept,c.bal,dmy(c.lastRc),c.lastRcAmt,dmy(c.lastRead)]));}};
+
+/* ---------- screens ---------- */
+function tab(){const h=(location.hash||"#home").slice(1);return TABS.some(t=>t[0]===h)?h:"home";}
+function showErr(t){const e=$("err");e.textContent=t;e.hidden=false;}
+function noData(t,go){return '<div class="card empty">'+t+(go!==false?'<br><br><button type="button" onclick="location.hash=\'#up\'">Upload ARMS reports</button>':"")+"</div>";}
+function render(){const x=load(),t=tab(),m=curMonth(x);
+  $("tabs").innerHTML=TABS.map(([k,l])=>'<a href="#'+k+'" class="'+(k===t?"on":"")+'">'+l+"</a>").join("");
+  const ms=monthsList(x),needM=["home","be","cons","assess","coll"].includes(t)&&ms.length;
+  $("msel").innerHTML=needM?'<select id="mpick" aria-label="Month">'+ms.map(k=>'<option value="'+k+'"'+(k===m?" selected":"")+">"+ML(k)+" bill</option>").join("")+"</select>":"";
+  if($("mpick"))$("mpick").onchange=e=>{sel=e.target.value;render();};
+  $("st").textContent=x.uploads.mrr?"Last MRR: "+x.uploads.mrr.note:"No reports yet";
+  const V={home,be,cons,dues,assess,coll,prepaid,dtr,up}[t];$("out").innerHTML=V(x,m);wire(x,m);}
+
+function beOf(x,m){const M=x.months[m];if(!M||!M.mrr)return null;const irca=(x.settings.irca||{})[m];return A.be(M.mrr,x.ehd[m],irca,A.DEF_SETTINGS.feeders);}
+function ircaBox(x,m){const v=(x.settings.irca||{})[m];return '<span class="irca"><input type="number" inputmode="decimal" step="0.001" min="0" data-irca="'+m+'" value="'+(v===undefined?"":v)+'" placeholder="MU"><span class="small muted">MU</span></span>';}
+
+function home(x,m){if(!m)return noData("Upload an MRR consumer-wise report to begin. Add the energy audit, MRR commercial, billing status and the rest as you have them.");
+  const M=x.months[m]||{},S=M.mrr,B=beOf(x,m);let h="";
+  if(!S)return noData("No consumer-wise MRR for "+ML(m)+" yet.");
+  const e=x.ehd[m],irca=(x.settings.irca||{})[m];
+  h+='<div class="card hero"><h2>Billing efficiency <small>'+ML(m)+" bill"+(e?" · "+ML(e.injMonth)+" injection":"")+"</small></h2>";
+  if(B&&B.injection){h+='<div class="big">'+pct(B.be)+"<small>"+(B.ircaKnown?"with IRCA":"own billing only")+"</small></div>"+
+    '<p class="small muted">Own '+pct(B.ownBe)+(B.ircaKnown?" + IRCA "+B.ircaPts.toFixed(2)+" pts":"")+" · without paid assessment "+pct(B.beNoAssess)+" · loss "+mu(B.loss)+"</p>";
+    if(!B.ircaKnown)h+='<div class="bar"><span class="small">IRCA MU billed for '+ML(m)+":</span>"+ircaBox(x,m)+"</div>";}
+  else h+='<p class="note">Upload the energy audit for '+ML(U.addMonth(m,-1))+" (billed in "+ML(m)+") to see BE.</p>";
+  h+="</div>";
+  const g=S.groups;
+  h+='<div class="card"><h2>Consumers <small>'+num(S.consumers)+" in the MRR</small></h2><div class=\"kpis\">"+
+    kpi("Prepaid (smart)",num(g.prepaid.n),Math.round(g.prepaid.n/S.consumers*100)+"% of all")+
+    kpi("Postpaid monitored",num(S.monitored.n),"Normal "+num(g.normalN.n+g.normalS.n)+" · TDC "+num(g.tdcN.n+g.tdcS.n),"a")+
+    kpi("Ghost",num(g.ghdt.n+g.prob.n),"GHDT "+num(g.ghdt.n)+(g.prob.n?" · probable "+num(g.prob.n):""))+
+    kpi("Final PDC",num(g.pdc.n),inr(g.pdc.out))+
+    kpi("Not billed",num(Object.values(S.byType).reduce((s,t)=>s+t.notBilled,0)),"in "+ML(m))+
+    kpi("Defective meters",num(Object.values(S.byType).reduce((s,t)=>s+t.defective,0)),"MRR meter status")+"</div></div>";
+  h+='<div class="card"><h2>Money <small>'+ML(m)+" MRR</small></h2><div class=\"kpis\">"+
+    kpi("Outstanding · monitored",inr(S.monitored.out),num(S.monitored.over10k)+" above ₹10,000","a")+
+    kpi("Outstanding · ghost",inr(g.ghdt.out+g.prob.out),"not monitored")+
+    kpi("Negative balance",inr(S.money.neg),num(S.money.negN)+" consumers")+
+    kpi("Current demand",inr(S.money.totCur),"arrear "+inr(S.money.arrDem))+
+    kpi("Collection",inr(S.money.grand),"subsidy "+inr(S.money.govSub)+" · tariff adj "+inr(S.money.tariff))+
+    kpi("Conversion arrear",inr(S.money.remConv),"frozen "+inr(S.money.freeze))+"</div></div>";
+  h+='<div class="card"><h2>Assessment realised <small>'+ML(m)+"</small></h2><div class=\"kpis\">"+
+    kpi("Consumers paid",num(S.assess.n),Object.entries(S.assess.byType).map(([k,v])=>k+" "+v.n).join(" · "),"a")+
+    kpi("Units added to billing",num(S.assess.units),B&&B.injection?"+"+B.assessPts.toFixed(2)+" BE pts":"")+
+    kpi("Amount",inr(S.assess.amount),M.match&&M.match.penaltyBills?num(M.match.matched)+" matched to a bill":"")+"</div></div>";
+  h+=statusCard(x);return h;}
+function kpi(l,v,s,cls){return '<div class="kpi '+(cls||"")+'"><div class="l">'+l+'</div><div class="v">'+v+'</div><div class="s">'+(s||"")+"</div></div>";}
+function statusCard(x){const K=[["mrr","MRR consumer-wise"],["mrrCom","MRR commercial"],["ehd","Energy audit"],["bps","Billing Payment Status"],["penalty","Penalty bills"],["coll","All Collection"],["mis","MIS daily collection"],["negbal","Negative balance"],["conv","Converted consumers"],["dtr","DTR list"],["ghost","Probable ghost list"]];
+  return '<div class="card"><h2>Reports <small>last read</small></h2><div class="status">'+K.map(([k,l])=>{const u=x.uploads[k];
+    return "<b>"+l+"</b><span class=\"muted small\">"+(u?esc(u.note):"—")+"</span><span class=\"small muted\">"+(u?dmy(u.at.slice(0,10)):"")+"</span>";}).join("")+"</div></div>";}
+
+function be(x,m){const ms=monthsList(x).filter(k=>x.months[k]&&x.months[k].mrr);if(!ms.length)return noData("Upload a consumer-wise MRR and the energy audit of the month before it.");
+  let h='<div class="card"><h2>BE month by month <small>MRR of a month ÷ audit billed in it</small></h2>';
+  h+=table(["Bill month","Injection","Own billing","IRCA","Total billed","BE","No assessment"],ms.map(k=>{const B=beOf(x,k);
+    return {c:[ML(k)+(x.ehd[k]?'<div class="small muted">'+ML(x.ehd[k].injMonth)+" input</div>":""),B.injection?mu(B.injection):'<span class="pill warn">no audit</span>',mu(B.own),ircaBox(x,k),mu(B.total),B.injection?"<b>"+pct(B.be)+"</b>":"—",B.injection?pct(B.beNoAssess):"—"]};}));
+  h+='<p class="small muted">IRCA MU billed: type the figure IRCA gives you. It is saved for that month and counted in BE.</p></div>';
+  const B=beOf(x,m),e=x.ehd[m];if(!B)return h;
+  if(B.injection){h+='<div class="card hero"><h2>'+ML(m)+" bill <small>"+ML(e.injMonth)+" injection</small></h2>"+
+    table(["","kWh","BE pts"],[{c:["Net injection ("+esc(A.DEF_SETTINGS.esd)+")",num(B.injection),""]},
+      {c:["Billed by ARMS, energy",num(B.own-B.assess),pct(B.ownBe-B.assessPts)]},{c:["+ paid assessment units",num(B.assess),"+"+B.assessPts.toFixed(2)]},
+      {c:["+ IRCA"+(B.ircaKnown?"":" (not entered)"),num(B.irca),"+"+B.ircaPts.toFixed(2)]},{cls:"tot",c:["Total billed",num(B.total),pct(B.be)]},{cls:"sub",c:["Loss",num(B.loss),pct(100-B.be)]}]);
+    if(e.flags&&e.flags.length)h+='<h3>Energy audit notes</h3><ul class="flags">'+e.flags.map(f=>"<li>"+esc(f)+"</li>").join("")+"</ul>";
+    const c=x.com[m];if(c){const k=A.checkCom(c,x.months[m].mrr);h+='<p class="small '+(k.ok?"good":"bad")+'">'+(k.ok?"✓ Matches the commercial MRR ("+num(k.units.com)+" units)":"Commercial MRR says "+num(k.units.com)+" units, consumer-wise adds to "+num(k.units.mrr)+" (difference "+num(k.units.diff)+")")+"</p>";}
+    h+="</div>";
+    const F=B.feeders.filter(f=>f.no!=="9999999"&&(f.input!==null||f.units>=1));
+    h+='<div class="card"><h2>Feeder BE <small>own consumers; IRCA not split by feeder</small></h2>'+table(["Feeder","Input kWh","Billed","BE","No assess."],F.map(f=>({c:[esc(f.name)+(f.estimated?' <span class="pill warn">est.</span>':"")+(f.defective?' <span class="pill warn">meter defective</span>':""),
+      f.input===null?'<span class="pill">not in audit</span>':num(f.input),num(f.units),f.be===null?"—":'<b class="'+(f.be>100?"bad":f.be<50?"bad":"")+'">'+pct(f.be)+"</b>",f.beNoAssess===null?"—":pct(f.beNoAssess)]})));
+    const over=F.filter(f=>f.be>100);if(over.length)h+='<p class="note">'+over.map(f=>f.name).join(", ")+" above 100%: consumers of a neighbouring feeder are probably tagged here in ARMS.</p>";
+    const gh=B.feeders.find(f=>f.no==="9999999");if(gh)h+='<p class="small muted">Ghost feeder (GHDT): '+num(gh.consumers)+" consumers, "+num(gh.units)+" units, not counted against any feeder.</p>";
+    h+="</div>";}
+  else h+=noData("Upload the energy audit for "+ML(U.addMonth(m,-1))+" to see "+ML(m)+"'s BE.");
+  return h;}
+
+function cons(x,m){const M=x.months[m];if(!M||!M.mrr)return noData("No consumer-wise MRR for "+(m?ML(m):"any month")+".");const S=M.mrr,G=A.GROUPS,g=S.groups;
+  const row=(k,lbl)=>({c:[lbl||G[k],num(g[k].n),inr(g[k].out),num(g[k].over10k),num(g[k].over50k),'<button class="mini plain" data-dl="group" data-a="'+k+'">CSV</button>']});
+  let h='<div class="card"><h2>Database statement <small>'+ML(m)+" MRR</small></h2>";
+  if(!S.smartKnown)h+='<p class="note">Upload Billing Payment Status to split Normal and TDC into smart postpaid and non-smart.</p>';
+  h+=table(["Group","Consumers","Outstanding","> ₹10k","> ₹50k",""],[row("normalN"),row("normalS"),row("tdcN"),row("tdcS"),
+    {cls:"tot",c:["Monitored (Normal + TDC)",num(S.monitored.n),inr(S.monitored.out),num(S.monitored.over10k),num(S.monitored.over50k),'<button class="mini plain" data-dl="group" data-a="monitored">CSV</button>']},
+    row("ghdt"),row("prob"),{cls:"tot",c:["Statement total",num(S.statement.n),inr(S.statement.out),num(S.statement.over10k),num(S.statement.over50k),""]},
+    row("prepaid"),row("pdc"),row("other")]);
+  h+='<p class="small muted">Group from the MRR consumer type; TDC stays TDC even where billing status says PDC. Ghost DTRs: '+esc(settings(x).ghostDtrs.join(", "))+". Probable ghost list: "+num(settings(x).prob.length)+" consumers.</p></div>";
+  const T=Object.entries(S.byType).sort((a,b)=>b[1].n-a[1].n);
+  h+='<div class="card"><h2>By consumer type <small>billing in '+ML(m)+'</small></h2>'+table(["Type","Consumers","Billed","Not billed","Units","Assess. units","Defective"],
+    T.map(([k,t])=>({c:[k,num(t.n),num(t.billed),num(t.notBilled),num(t.units),num(t.assess),num(t.defective)]})).concat([{cls:"tot",c:["Total",num(S.consumers),num(T.reduce((s,[,t])=>s+t.billed,0)),num(T.reduce((s,[,t])=>s+t.notBilled,0)),num(S.units.total),num(S.units.assess),num(T.reduce((s,[,t])=>s+t.defective,0))]}]))+
+    '<div class="bar" style="margin-top:8px"><button class="mini plain" data-dl="notBilled">Not billed list (CSV)</button></div></div>';
+  const C=Object.values(S.byCat).sort((a,b)=>b.units-a.units);
+  h+='<div class="card"><h2>By category</h2>'+table(["Category","Consumers","Units","Outstanding"],C.map(c=>({c:[esc(c.name)+' <span class="small muted">'+esc(c.code)+"</span>",num(c.n),num(c.units),inr(c.out)]})))+"</div>";
+  return h;}
+
+function dues(x){const S=x.bps;if(!S)return noData("Upload Billing Payment Status to see today's dues. Add All Collection reports to take off payments made after it.");const g=S.groups,G=A.GROUPS;
+  let h='<div class="card hero"><h2>Dues now <small>billing status, payments to '+dmy(S.asOf)+"</small></h2>";
+  h+='<div class="big">'+inr(S.monitored.out)+"<small>Normal + TDC</small></div>";
+  h+='<p class="small muted">'+num(S.monitored.n)+" consumers · "+num(S.monitored.due)+" with dues · "+num(S.monitored.over10k)+" above ₹10,000 (S.56 notice list) · "+num(S.monitored.over50k)+" above ₹50,000"+
+    (S.paidSince?" · "+inr(S.paidSince)+" paid by "+num(S.paidSinceN)+" consumers since the report (receipts to "+dmy(S.lastPayTo)+")":"")+"</p>";
+  if(!S.mrrMonth)h+='<p class="note">No MRR on this phone: groups follow the billing status connection status instead of the MRR consumer type.</p>';
+  h+='<div class="bar"><button class="mini plain" data-dl="dues" data-a="monitored">All monitored (CSV)</button><button class="mini plain" data-dl="dues" data-a="10k">Above ₹10,000 (CSV)</button><button class="mini plain" data-dl="dues" data-a="govt">Government (CSV)</button></div></div>';
+  h+='<div class="card"><h2>By group <small>MRR '+(S.mrrMonth?ML(S.mrrMonth):"—")+" types</small></h2>"+table(["Group","Consumers","Dues now","> ₹10k","> ₹50k"],
+    ["normalN","normalS","tdcN","tdcS","ghdt","prob","pdc","other"].filter(k=>g[k].n).map(k=>({cls:/ghdt|prob|pdc|other/.test(k)?"sub":"",c:[G[k],num(g[k].n),inr(g[k].out),num(g[k].over10k),num(g[k].over50k)]})))+
+    '<p class="small muted">Government consumers in Normal + TDC: '+num(S.govt.n)+", "+inr(S.govt.out)+".</p></div>";
+  const F=Object.entries(S.feeders).sort((a,b)=>b[1].mon.out-a[1].mon.out);
+  h+='<div class="card"><h2>Feeders <small>Normal + TDC dues</small></h2>'+table(["Feeder","Consumers","Dues","> ₹10k"],F.map(([k,f])=>({c:[esc((f.name||k).replace(/^045-/,"")),num(f.mon.n),inr(f.mon.out),num(f.mon.over10k)]})))+"</div>";
+  const mm=S.mismatch;
+  h+='<div class="card"><h2>MRR vs billing status</h2>'+table(["Check","Consumers"],[{c:["TDC in MRR, PDC in billing status (counted as TDC)",num(mm.tdcBpsPdc)]},{c:["TDC in MRR, RUNNING in billing status",num(mm.tdcBpsRunning)]},
+    {c:["NORMAL in MRR, PDC in billing status",num(mm.normalBpsPdc)]},{c:["NORMAL in MRR, TDC in billing status",num(mm.normalBpsTdc)]},{c:["In billing status, not in the MRR",num(mm.notInMrr)]}])+
+    '<h3>Monitored consumers missing data</h3>'+table(["Gap","Consumers"],[{c:["Not indexed",num(S.unindexed)]},{c:["No mobile number",num(S.noMobile)]},{c:["No GPS",num(S.noGps)]}])+
+    '<p class="small muted">Postpaid meters: '+num(S.meter.smart)+" smart, "+num(S.meter.nonSmart)+" non-smart; "+num(S.meter.defective)+" defective, "+num(S.meter.inaccessible)+" inaccessible.</p></div>";
+  return h;}
+
+function assess(x,m){let h="";const M=m&&x.months[m],P=x.penalty||[];
+  if(M&&M.mrr){const S=M.mrr,ma=M.match||{};
+    h+='<div class="card hero"><h2>Realised in '+ML(m)+' <small>from the MRR</small></h2><div class="kpis">'+kpi("Consumers",num(S.assess.n),"","a")+kpi("Units added",num(S.assess.units),"detected − recorded")+kpi("Amount",inr(S.assess.amount),"")+"</div>"+
+      table(["Consumer type","Consumers","Units","Amount"],Object.entries(S.assess.byType).map(([k,v])=>({c:[k,num(v.n),num(v.units),inr(v.amount)]})));
+    if(ma.penaltyBills)h+='<p class="small">'+num(ma.matched)+" matched to a penalty bill ("+num(ma.units)+" units). "+(ma.noBill?num(ma.noBill)+" have no bill among the "+num(ma.penaltyBills)+" uploaded: upload the Penalty report of earlier months to trace them. ":"")+(ma.unmatched?num(ma.unmatched)+" don't match their bill's units.":"")+"</p>";
+    else h+='<p class="note">Upload Penalty reports to trace each realised unit to its bill.</p>';
+    if(S.assess.zeroUnit.length)h+='<p class="note">'+S.assess.zeroUnit.length+" consumer(s) paid "+inr(S.assess.zeroUnit.reduce((s,z)=>s+z.amount,0))+" of assessment with no units recorded: "+S.assess.zeroUnit.map(z=>z.no).join(", ")+".</p>";
+    h+='<div class="bar"><button class="mini plain" data-dl="assess">Realised list (CSV)</button></div></div>';}
+  if(!P.length)return h+noData("Upload Penalty (assessment) bill reports. Upload each month once, and the last month again when payments change.");
+  h+='<div class="card"><h2>Penalty bills by month <small>by provisional bill date</small></h2>'+table(["Month","Bills","Theft","Non-exist.","Billed","Paid","Adjusted","Left","Realised"],
+    P.map(p=>({c:[ML(p.month),num(p.bills),num(p.theft),num(p.nonExisting),inr(p.gross),inr(p.paid),inr(p.adj),inr(p.left),"<b>"+pct(p.realisedPct)+"</b>"]})))+
+    '<p class="small muted">Realised = paid + adjusted to the prepaid balance. Compounding is part of the bill.</p>'+
+    '<div class="bar"><button class="mini plain" data-dl="penalty" data-a="open">Unpaid and part-paid (CSV)</button><button class="mini plain" data-dl="penalty" data-a="all">All bills (CSV)</button></div></div>';
+  const p=P[0];h+='<div class="card"><h2>'+ML(p.month)+' bills <small>'+num(p.consumers)+" consumers</small></h2>"+
+    table(["State","Bills"],[{c:["Paid",num(p.paidBills)]},{c:["Adjusted to balance",num(p.adjBills)]},{c:["Part paid",num(p.partBills)]},{c:["Unpaid",num(p.unpaidBills)]}])+
+    "<h3>By preparer</h3>"+table(["SAP ID","Bills","Billed","Realised"],Object.entries(p.byPreparer).sort((a,b)=>b[1].bills-a[1].bills).map(([k,v])=>({c:[esc(k),num(v.bills),inr(v.gross),inr(v.paid)]})))+"</div>";
+  return h;}
+
+function coll(x,m){let h="";const M=m&&x.months[m];
+  if(M&&M.mrr){const y=M.mrr.money,c=x.com[m];h+='<div class="card"><h2>Demand and collection <small>'+ML(m)+" MRR</small></h2>"+
+    table(["","₹"],[{c:["Current demand (energy)",inr(y.curDem)]},{c:["Assessment demand",inr(y.assDem)]},{c:["Total current demand",inr(y.totCur)]},{c:["Arrear demand",inr(y.arrDem)]},{cls:"tot",c:["Total demand",inr(y.totDem)]},
+      {c:["Payments",inr(y.paid)]},{c:["Government subsidy",inr(y.govSub)]},{c:["Tariff adjustment",inr(y.tariff)]},{c:["Government adjustment",inr(y.govAdj)]},{cls:"tot",c:["Grand total collection",inr(y.grand)]}])+
+    (c?'<p class="small muted">Commercial MRR: '+num(c.total.paidN)+" consumers paid, "+num(c.total.defaulters)+" defaulters; arrear Regular+TDC "+inr(c.total.arrRegTdc)+", PDC "+inr(c.total.arrPdc)+".</p>":"")+"</div>";}
+  const C=x.coll||[];
+  if(C.length){h+='<div class="card"><h2>Receipts <small>All Collection reports</small></h2>'+table(["Month","Receipts","Amount","Online","Counter","Days"],
+      C.map(o=>({c:[ML(o.month),num(o.n),inr(o.amt),inr(o.online),inr(o.counter),dmy(o.from).slice(0,5)+"–"+dmy(o.to).slice(0,5)]})));
+    const o=C[0];h+="<h3>"+ML(o.month)+" by bill type</h3>"+table(["Bill type","Receipts","Amount"],Object.entries(o.byType).sort((a,b)=>b[1].amt-a[1].amt).map(([k,v])=>({c:[esc(k),num(v.n),inr(v.amt)]})))+
+      "<h3>Counter cashiers</h3>"+table(["Cashier","Receipts","Amount"],Object.entries(o.byCashier).sort((a,b)=>b[1].amt-a[1].amt).map(([k,v])=>({c:[esc(k),num(v.n),inr(v.amt)]})))+
+      "<h3>Payment mode</h3>"+table(["Mode","Receipts","Amount"],Object.entries(o.byMode).map(([k,v])=>({c:[esc(k),num(v.n),inr(v.amt)]})))+"</div>";}
+  const I=x.mis||[];if(I.length){const o=I[0];h+='<div class="card"><h2>MIS daily collection <small>'+ML(o.month)+", "+o.days+" days</small></h2>"+
+    table(["Collector","Amount"],Object.entries(o.by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>({c:[esc(k),inr(v)]})).concat([{cls:"tot",c:["Total",inr(o.total)]}]))+"</div>";}
+  return h||noData("Upload the MRR, All Collection reports or the MIS daily collection.");}
+
+function prepaid(x){let h="";const N=x.negbal,C=x.conv;
+  if(N){h+='<div class="card hero"><h2>Negative balance <small>as on '+dmy(N.asOf)+'</small></h2><div class="kpis">'+kpi("Consumers",num(N.n),"","a")+kpi("Amount",inr(N.amt),"")+kpi("Above ₹10,000",num(N.over10k),num(N.over50k)+" above ₹50,000")+"</div>"+
+    "<h3>Since last recharge</h3>"+table(["Last recharge","Consumers","Amount"],Object.entries(N.age).map(([k,v])=>({c:[k,num(v.n),inr(v.out)]})))+
+    "<h3>By category code</h3>"+table(["Category","Consumers","Amount"],Object.entries(N.byCat).sort((a,b)=>b[1].amt-a[1].amt).map(([k,v])=>({c:[esc(k),num(v.n),inr(v.amt)]})))+
+    '<p class="small muted">Government departments: '+num(N.govt.n)+", "+inr(N.govt.out)+". No meter reading for over 30 days: "+num(N.staleReading)+".</p>"+
+    '<div class="bar"><button class="mini plain" data-dl="negbal" data-a="10000">Above ₹10,000 (CSV)</button><button class="mini plain" data-dl="negbal" data-a="0">All (CSV)</button></div></div>';}
+  if(C){h+='<div class="card"><h2>Converted to prepaid <small>'+num(C.n)+" consumers</small></h2>"+table(["","₹"],[{c:["Outstanding principal at conversion",inr(C.prin)]},{c:["Outstanding surcharge",inr(C.surc)]},{c:["Frozen",inr(C.freeze)]},{cls:"tot",c:["Remaining to recover",inr(C.rem)]}])+
+    '<p class="small muted">'+num(C.withArrear)+" consumers still have arrear to recover through recharges.</p></div>";}
+  const m=curMonth(x),S=m&&x.months[m]&&x.months[m].mrr;if(S)h+='<div class="card"><h2>From the '+ML(m)+' MRR</h2>'+table(["","Value"],[{c:["Prepaid consumers",num(S.groups.prepaid.n)]},{c:["Prepaid units billed",num((S.byType.SPREPD||{units:0}).units+(S.byType.PREPAID||{units:0}).units)]},
+    {c:["Negative balance (all)",inr(S.money.neg)+" · "+num(S.money.negN)]},{c:["Remaining conversion arrear",inr(S.money.remConv)]}])+"</div>";
+  return h||noData("Upload the Smart negative balance list and the Converted consumers report.");}
+
+function dtr(x){const D=x.dtr;if(!D)return noData("Upload the DTR complete list.");
+  const F=Object.entries(D.feeders).sort((a,b)=>b[1].consumers-a[1].consumers);
+  return '<div class="card hero"><h2>DTRs <small>'+num(D.n)+" in ARMS</small></h2><div class=\"kpis\">"+kpi("Indexed",num(D.indexed),Math.round(D.indexed/D.n*100)+"%","a")+kpi("Metered",num(D.metered),"DTR meters")+kpi("Consumers tagged",num(D.consumers),num(D.kva)+" kVA")+"</div></div>"+
+    '<div class="card"><h2>By feeder</h2>'+table(["Feeder","DTRs","Indexed","Metered","kVA","Consumers"],F.map(([k,f])=>({c:[esc(k.replace(/^045-/,"")),num(f.n),num(f.indexed),num(f.metered),num(f.kva),num(f.consumers)]})))+"</div>";}
+
+function up(x){const s=settings(x);let h='<div class="card hero"><h2>Upload ARMS reports <small>any number at once</small></h2>'+
+  '<div class="drop" id="drop">Drop files here, or<br><br><button type="button" id="pick">Choose files</button><input type="file" id="file" multiple hidden accept=".xls,.xlsx,.xlsb,.csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></div>'+
+  '<p class="small muted">Recognised by their columns: MRR consumer-wise, MRR commercial, energy audit (EHD .xlsb), Billing Payment Status, Penalty bills, All Collection, MIS daily collection, Smart negative balance, Converted consumers, DTR complete list, and a probable ghost list (file name must say "ghost"). Uploading a report again updates it; penalty bills and receipts are merged, never duplicated.</p>'+
+  '<div class="log" id="ulog" hidden></div></div>';
+  h+=statusCard(x);
+  h+='<div class="card"><h2>IRCA MU billed <small>as IRCA tells you</small></h2><p class="small muted">Enter it against the bill month, e.g. Oct 2026 injection → Nov 2026 bill.</p><div class="bar"><select id="ircaM">'+
+    [...new Set([...monthsList(x),U.addMonth((monthsList(x)[0]||new Date().toISOString().slice(0,7)),1)])].sort().reverse().map(k=>'<option value="'+k+'">'+ML(k)+" bill</option>").join("")+'</select><input id="ircaV" type="number" step="0.001" min="0" inputmode="decimal" placeholder="MU, e.g. 0.281" style="width:150px"><button id="ircaSave" type="button">Save</button></div>'+
+    '<p class="small">'+(Object.keys(s.irca||x.settings.irca||{}).length?Object.entries(x.settings.irca||{}).sort().reverse().map(([k,v])=>ML(k)+": "+v+" MU").join(" · "):"None entered yet.")+"</p></div>";
+  h+='<div class="card"><h2>Ghost consumers</h2><label class="small muted">Ghost DTR numbers (comma separated)</label><input id="gDtr" value="'+esc(s.ghostDtrs.join(", "))+'">'+
+    '<label class="small muted" style="display:block;margin-top:10px">Probable ghost consumer numbers ('+num(s.prob.length)+' now). Paste one per line, or upload a file whose name says "ghost".</label><textarea id="gList" placeholder="045000011320">'+esc(s.prob.join("\n"))+'</textarea>'+
+    '<div class="bar" style="margin-top:8px"><button id="gSave" type="button">Save and recount</button></div></div>';
+  h+='<div class="card"><h2>This phone</h2><p class="small muted">Totals sync to your other phone. Consumer-level rows (for the CSV lists) stay on the phone that read the file. MRR months here: '+esc((local().mrr||[]).map(ML).join(", ")||"none")+'.</p><button class="danger" id="wipe" type="button">Clear this phone\'s consumer rows</button></div>';
+  return h;}
+
+/* ---------- events ---------- */
+function wire(x,m){document.querySelectorAll("[data-irca]").forEach(i=>i.onchange=()=>{const y=load();y.settings.irca=y.settings.irca||{};const v=i.value.trim();if(v==="")delete y.settings.irca[i.dataset.irca];else y.settings.irca[i.dataset.irca]=+v;save(y);render();});
+  document.querySelectorAll("[data-dl]").forEach(b=>b.onclick=async()=>{b.disabled=true;try{const k=b.dataset.dl,a=b.dataset.a;
+    if(k==="group")await DL.group(m,a);else if(k==="notBilled")await DL.notBilled(m);else if(k==="assess")await DL.assess(m);else if(k==="dues")await DL.dues(a);else if(k==="penalty")await DL.penalty(a);else if(k==="negbal")await DL.negbal(+a);}
+    catch(e){showErr(e.message);}finally{b.disabled=false;}});
+  if($("pick")){const f=$("file"),d=$("drop");$("pick").onclick=()=>f.click();f.onchange=()=>{if(f.files.length)handleFiles([...f.files]);};
+    d.ondragover=e=>{e.preventDefault();d.classList.add("over");};d.ondragleave=()=>d.classList.remove("over");d.ondrop=e=>{e.preventDefault();d.classList.remove("over");handleFiles([...e.dataTransfer.files]);};
+    if(logLines.length){$("ulog").hidden=false;$("ulog").textContent=logLines.join("\n");}}
+  if($("ircaSave"))$("ircaSave").onclick=()=>{const v=$("ircaV").value.trim();if(v==="")return;const y=load();y.settings.irca=y.settings.irca||{};y.settings.irca[$("ircaM").value]=+v;save(y);render();};
+  if($("gSave"))$("gSave").onclick=async()=>{const y=load();y.settings.ghostDtrs=$("gDtr").value.split(/[,\s]+/).map(v=>v.trim().toUpperCase()).filter(Boolean);
+    y.settings.prob=[...new Set($("gList").value.split(/[\s,;]+/).map(v=>U.cno(v)).filter(v=>/^\d{3}[0-9A-Z]{5,}$/.test(v)))];save(y);$("st").textContent="Recounting…";await recomputeLocal();render();};
+  if($("wipe"))$("wipe").onclick=async()=>{if(!confirm("Remove the consumer-level rows on this phone? Totals stay. You can upload the reports again any time."))return;await iclear();saveLocal({});render();};}
+
+window.addEventListener("hashchange",render);
+window.addEventListener("kvsync",e=>{if((e.detail||[]).includes(KEY))render();});
+render();
+</script>
+</body></html>
