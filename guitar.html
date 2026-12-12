@@ -677,7 +677,7 @@ function groupSlot(len,bpb){
 }
 
 /* ===================== State ===================== */
-const S={keyPc:7,tempo:72,click:true,loop:true,countin:true,chords:true,labels:"fingers",listen:true,pass:100,latency:null,micId:"",guide:false,hearNotes:true,audioMode:"keep",drums:true,vDrums:1.2,vNotes:0.22,vChords:0.35,vClick:1,vMaster:1,goalMin:30,dsGap:true,seqGap:"space",gapV:2};
+const S={keyPc:7,tempo:72,click:true,loop:true,countin:true,chords:true,labels:"fingers",listen:true,pass:100,latency:null,micId:"",guide:false,hearNotes:true,audioMode:"keep",drums:true,vDrums:1.2,vNotes:0.22,vChords:0.35,vClick:1,vMaster:1,goalMin:30,climb:true,dsGap:true,seqGap:"space",gapV:2};
 let sessions={},today=null,posData=null,store=null,extra=null;
 const pad=n=>String(n).padStart(2,"0");
 const dkey=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -1406,9 +1406,13 @@ const writeEvents=ro=>cellEvents(wA(),W.mode,ro);
    Every saved pattern is played through all ten shapes (the five CAGED shapes of the major scale and the five
    pentatonic boxes) at one tempo. Then the next pattern is written in. When all patterns are in, the tempo
    moves up 5 bpm and every pattern goes round the ten shapes again: Stage I 20–60, II 60–120, III 120–160. */
-const CT=[];for(let t=20;t<=160;t+=5)CT.push(t);
+/* 12 Dec 2026: each level is a tempo window, like the Soloing Course's climb: playback starts at T and goes up
+   5 bpm each time round the loop until T+20, then stays there (20→40, then 25→45, 30→50 …). */
+const CW=20,CSTEP=5;
+const CT=[];for(let t=20;t+CW<=160;t+=5)CT.push(t);
+const winTxt=t=>`${t}→${t+CW}`;
 const CSTG=[{n:"I",name:"Foundation",from:20,to:60},{n:"II",name:"Fluency",from:60,to:120},{n:"III",name:"Speed",from:120,to:160}];
-const cStage=t=>t<=60?0:t<=120?1:2;
+const cStage=t=>t+CW<=60?0:t+CW<=120?1:2;
 const CSH=[...[1,2,3,4,5].map(p=>({sc:"major",p,k:"M"+p})),...[1,2,3,4,5].map(p=>({sc:"minpent",p,k:"P"+p}))];
 const shLab=x=>`${x.sc==="major"?"Major":"Pentatonic"} · ${CAGED[x.p-1].n} shape`;
 const patProg=(p,t)=>{const a={...((p.prog&&p.prog[t])||{})},s=sessions[ownId(p,t)];if(s)(s.done||[]).forEach(k=>{a[k]=a[k]||(s.doneAt&&s.doneAt[k])||1;});return a;};
@@ -1448,17 +1452,17 @@ function dotsHTML(p,t,live){const g=patProg(p,t),now=live?curShape(p,t):null;
 function courseHTML(){
   const C=course(),L=S.myPats||[];
   if(C.empty)return `<section class="card crs"><div class="num">My course</div><h2>Write your first pattern</h2>
-    <p class="lead">Each pattern you write is played through all ten shapes: the five major-scale shapes and the five pentatonic boxes, at 20 bpm. Then you write the next one. When all your patterns are in, the tempo goes up to 25 bpm and you go round them again, then 30, 35… Stage I runs from 20 to 60 bpm, Stage II to 120, Stage III to 160.</p></section>`;
+    <p class="lead">Each pattern you write is played through all ten shapes: the five major-scale shapes and the five pentatonic boxes. Every play-through climbs: it starts at 20 bpm and goes up 5 bpm each time round, to 40. Then you write the next one. When all your patterns are in, the window moves up 5 bpm (25→45, then 30→50…) and you go round them again. Stage I tops out at 60 bpm, Stage II at 120, Stage III at 160.</p></section>`;
   if(C.fin)return `<section class="card crs"><div class="num">My course</div><h2>All three stages complete 🎉</h2><p class="lead">Every pattern, in all ten shapes, up to 160 bpm.</p></section>`;
   const st=CSTG[cStage(C.T)],L2=L.map(patLevel),doneHere=L.filter(p=>patDoneAt(p,C.T)).length;
-  const ladder=CT.filter(t=>t>=st.from&&t<=st.to).map(t=>`<span class="lstep${t<C.T?" done":""}${t===C.T?" cur":""}">${t}</span>`).join("");
+  const ladder=CT.filter(t=>CSTG[cStage(t)]===st).map(t=>`<span class="lstep${t<C.T?" done":""}${t===C.T?" cur":""}">${t}</span>`).join("");
   const head=`<div class="num">My course · Stage ${st.n} · ${st.from}–${st.to} bpm</div>
-    <div class="crtop"><h2>${C.T} bpm</h2><span class="tnote">${doneHere} of ${L.length} pattern${L.length>1?"s":""} done at this tempo</span></div>
+    <div class="crtop"><h2>${winTxt(C.T)} bpm</h2><span class="tnote">${doneHere} of ${L.length} pattern${L.length>1?"s":""} done at this tempo</span></div>
     <div class="ladder" aria-label="Tempo ladder">${ladder}</div>`;
   if(!C.cur){ // between patterns
     return `<section class="card crs">${head}
-      <p class="crmsg">✓ ${L.length===1?`“${escH(L[0].name)}” is`:`All ${L.length} patterns are`} done in all ten shapes at ${C.T} bpm. Write your next pattern below.</p>
-      <div class="crbtns"><button type="button" class="play" data-crclose="1">I've entered all my patterns · move to ${C.T+5} bpm ▸</button></div></section>`;}
+      <p class="crmsg">✓ ${L.length===1?`“${escH(L[0].name)}” is`:`All ${L.length} patterns are`} done in all ten shapes at ${winTxt(C.T)} bpm. Write your next pattern below.</p>
+      <div class="crbtns"><button type="button" class="play" data-crclose="1">I've entered all my patterns · move to ${winTxt(C.T+5)} bpm ▸</button></div></section>`;}
   const p=C.cur,n=patCount(p,C.T);
   return `<section class="card crs">${head}
     <div class="crnow"><div><div class="num">Now practising</div><h3>${escH(p.name)}</h3><div class="meta"><span class="chip m">${n} / 10 shapes</span></div></div></div>
@@ -1641,19 +1645,19 @@ function ownSetupView(){
   const C=course(),L=S.myPats||[];
   const extras=`${goalHTML()}${settingsHTML()}${revisionHTML()}`;
   if(today.free){
-    const head=C.empty?`<h2>Write your first pattern</h2><p class="lead">This trainer is built from your own patterns. Write one from your book on blank tab; a session then takes it through the five major shapes and the five pentatonic boxes at 20 bpm. Finish it, write the next, and so on. When all your patterns are in, the tempo climbs 5 bpm at a time: Stage I 20–60, II 60–120, III 120–160.</p>`
+    const head=C.empty?`<h2>Write your first pattern</h2><p class="lead">This trainer is built from your own patterns. Write one from your book on blank tab; a session then takes it through the five major shapes and the five pentatonic boxes, each play-through climbing from 20 to 40 bpm, 5 bpm each time round. Finish it, write the next, and so on. When all your patterns are in, the window moves up 5 bpm at a time (25→45, 30→50…): Stage I tops out at 60, II at 120, III at 160.</p>`
       :C.fin?`<h2>All three stages complete 🎉</h2><p class="lead">Every pattern, in all ten shapes, up to 160 bpm.</p>`
-      :`<h2>${L.length===1?`“${escH(L[0].name)}” is`:`All ${L.length} patterns are`} done at ${C.T} bpm</h2><p class="lead">Write your next pattern, or if you've entered them all, move the whole set up to ${C.T+5} bpm.</p>`;
-    return `<section class="card"><div class="num">${C.empty?"Getting started":`Stage ${CSTG[cStage(C.T||160)].n} · ${C.T||160} bpm`}</div>${head}
-      <div class="crbtns"><button type="button" class="play big" data-go="write">✏️ ${C.empty?"Write a pattern":"Write your next pattern"} ▸</button>${!C.empty&&!C.fin?`<button type="button" class="ghost" data-crclose="1">I've entered all my patterns · move to ${C.T+5} bpm ▸</button>`:""}</div>
+      :`<h2>${L.length===1?`“${escH(L[0].name)}” is`:`All ${L.length} patterns are`} done at ${winTxt(C.T)} bpm</h2><p class="lead">Write your next pattern, or if you've entered them all, move the whole set up to ${winTxt(C.T+5)} bpm.</p>`;
+    return `<section class="card"><div class="num">${C.empty?"Getting started":`Stage ${CSTG[cStage(C.T||140)].n} · ${winTxt(C.T||140)} bpm`}</div>${head}
+      <div class="crbtns"><button type="button" class="play big" data-go="write">✏️ ${C.empty?"Write a pattern":"Write your next pattern"} ▸</button>${!C.empty&&!C.fin?`<button type="button" class="ghost" data-crclose="1">I've entered all my patterns · move to ${winTxt(C.T+5)} bpm ▸</button>`:""}</div>
       ${extras}</section>`;}
   const p=curPat(),fo=firstOpen(),fresh=!today.done.length&&!boxOk(0),st=CSTG[cStage(today.tempo)];
   const goLbl=fo==="summary"?"See the summary":isBox(fo)?`${fresh?"Start":"Continue"} with ${boxJ(fo)+1}: ${shLab(CSH[boxJ(fo)])} · box warm-up`:`Continue with ${fo+1}: ${shLab(CSH[fo])} · pattern`;
   const plan=CSH.map((x,j)=>{const b=boxOk(j),d=itemDone(j);
     return `<li class="${b&&d?"ok":""}"><span class="pk">${j+1}</span><span class="pn">${shLab(x)}<span class="tnote"> · box, then pattern</span></span><span class="pd">${b&&d?"✓":b?"box ✓":""}</span></li>`;}).join("");
-  const ladder=CT.filter(t=>t>=st.from&&t<=st.to).map(t=>`<span class="lstep${t<today.tempo?" done":""}${t===today.tempo?" cur":""}">${t}</span>`).join("");
+  const ladder=CT.filter(t=>CSTG[cStage(t)]===st).map(t=>`<span class="lstep${t<today.tempo?" done":""}${t===today.tempo?" cur":""}">${t}</span>`).join("");
   return `<section class="card">
-    <div class="num">Pattern ${patIndex(p)+1} of ${L.length} · Stage ${st.n} · ${today.tempo} bpm</div>
+    <div class="num">Pattern ${patIndex(p)+1} of ${L.length} · Stage ${st.n} · ${winTxt(today.tempo)} bpm</div>
     <h2>${escH(p?p.name:"")}</h2>
     <p class="lead">${fresh?"Shape by shape: warm up on a shape's box, then play your pattern in that shape, then move to the next. Five major shapes, then the five pentatonic boxes. Take as many days as you need; the session waits for you.":`${today.done.length} of 10 shapes done. Pick up where you left off.`}</p>
     ${navHTML(null,`<button type="button" class="play big" data-go="${fo}">${goLbl} ▸</button>`).replace('class="navf"','class="navf top"')}
@@ -1669,7 +1673,7 @@ function settingsHTML(){return `<details class="more"><summary>⚙️ Settings, 
         <label class="ctl tempo" for="tempo">Tempo <input type="range" id="tempo" min="20" max="200" step="1" value="${curTempo}"> <b id="tempoV">${curTempo}</b> bpm</label>
         <p class="tnote" id="tnote"></p>
         <label class="ctl" for="seqGap">Space after each group <select id="seqGap">${GAPOPTS.map(([v,l])=>`<option value="${v}"${seqGapMode()===v?" selected":""}>${l}</option>`).join("")}</select></label>
-        ${[["drums","Drums"],["click","Metronome (when drums are off)"],["loop","Loop"],["countin","Count-in"],["chords","Backing chords"]].map(([k,l])=>`<label class="chk" for="${k}"><input type="checkbox" id="${k}"${S[k]?" checked":""}> ${l}</label>`).join("")}
+        ${[["drums","Drums"],["click","Metronome (when drums are off)"],["loop","Loop"],["climb",`Climb the tempo: ${CSTEP} bpm faster each time round, up to ${CW} bpm above the start`],["countin","Count-in"],["chords","Backing chords"]].map(([k,l])=>`<label class="chk" for="${k}"><input type="checkbox" id="${k}"${S[k]?" checked":""}> ${l}</label>`).join("")}
       </div></div>
       <div class="mix"><h4>Mix</h4>${mixHTML()}</div>
     </div>
@@ -1679,7 +1683,7 @@ function settingsHTML(){return `<details class="more"><summary>⚙️ Settings, 
 function scorePanel(){
   const has=!!inputId();
   return `<div class="listen"><h3>🎤 Scoring with the guitar</h3>
-    ${has?`<label class="chk" for="listen"><input type="checkbox" id="listen"${S.listen!==false?" checked":""}> Score me: the bottom bar's ▶ Play becomes ▶ Play &amp; score on the box and pattern steps</label>
+    ${has?`<label class="chk" for="mlScore"><input type="checkbox" id="mlScore"${S.mlScore===true?" checked":""}> Score me (off by default): the bottom bar's ▶ Play becomes ▶ Play &amp; score on the box and pattern steps</label>
     <label class="chk" for="hearNotes"><input type="checkbox" id="hearNotes"${S.hearNotes?" checked":""}> Play the notes and backing chords while I'm scored (off: click only)</label>
     <div class="lrow"><button type="button" data-calibrate="1">Calibrate timing</button><span class="tnote">Delay: <b id="latV">${S.latency!=null?Math.round(S.latency*1000)+" ms":"not calibrated yet"}</b></span></div>
     ${toneHTML()}
@@ -1748,15 +1752,15 @@ function ownItemView(j){
 function ownSummaryView(){
   const p=curPat(),tot=sesTime(today),C=course(),tile=(v,l)=>`<div class="tile"><b>${v}</b><span>${l}</span></div>`;
   const rows=CSH.map((x,j)=>`<tr><td class="n">${j+1}</td><td>${shLab(x)}</td><td class="n">${fmtMin(today.time&&today.time[x.k])}</td></tr>`).join("");
-  const nxt=C.cur?`<div class="nextp"><div><div class="num">Next session</div><b>${escH(C.cur.name)} · ${C.T} bpm</b></div><button type="button" class="play big" data-newsession="1">Start the next session ▸</button></div>`
+  const nxt=C.cur?`<div class="nextp"><div><div class="num">Next session</div><b>${escH(C.cur.name)} · ${winTxt(C.T)} bpm</b></div><button type="button" class="play big" data-newsession="1">Start the next session ▸</button></div>`
     :C.fin?`<p class="crmsg">All three stages complete 🎉</p>`
     :`<div class="nextp"><div><div class="num">Next</div><b>Write your next pattern</b></div><button type="button" class="play big" data-go="write">✏️ Write it ▸</button></div>
-      ${!(S.myCourse&&S.myCourse.closed)?`<div class="crbtns"><button type="button" class="ghost" data-crclose="1">I've entered all my patterns · move to ${C.T+5} bpm ▸</button></div>`:""}`;
+      ${!(S.myCourse&&S.myCourse.closed)?`<div class="crbtns"><button type="button" class="ghost" data-crclose="1">I've entered all my patterns · move to ${winTxt(C.T+5)} bpm ▸</button></div>`:""}`;
   return `<section class="card">
     <div class="num">Session complete</div>
     <h2>Well played</h2>
-    <p class="lead">${escH(p?p.name:today.pname||"")} in all ten shapes at ${today.tempo} bpm.</p>
-    <div class="tiles">${tile(today.tempo,"bpm")}${tile(fmtMin(tot),"playing time")}${tile(10,"shapes")}${tile("Stage "+CSTG[cStage(today.tempo)].n,"stage")}</div>
+    <p class="lead">${escH(p?p.name:today.pname||"")} in all ten shapes at ${winTxt(today.tempo)} bpm.</p>
+    <div class="tiles">${tile(winTxt(today.tempo),"bpm")}${tile(fmtMin(tot),"playing time")}${tile(10,"shapes")}${tile("Stage "+CSTG[cStage(today.tempo)].n,"stage")}</div>
     <h3>What you practised</h3>
     <table class="hist"><thead><tr><th>#</th><th>Shape</th><th>Time</th></tr></thead><tbody>
       <tr><td class="n">–</td><td>Boxes (warm-up)</td><td class="n">${fmtMin(Object.entries(today.time||{}).filter(([k])=>/^box/.test(k)).reduce((a,[,v])=>a+v,0))}</td></tr>${rows}</tbody></table>
@@ -1828,7 +1832,7 @@ function mixHTML(){return [["vMaster","🔊 Overall",200],["vDrums","🥁 Drums"
   `<label class="ctl mixrow" for="${k}"><span>${l}</span><input type="range" id="${k}" min="0" max="${mx}" step="5" value="${Math.round((S[k]!=null?S[k]:0)*100)}"><b id="${k}V">${Math.round((S[k]!=null?S[k]:0)*100)}</b></label>`).join("");}
 function setTempoNote(){
   const n=document.getElementById("tnote");if(!n||!today)return;
-  n.textContent=today.tempo==null?"":curTempo===today.tempo?"Set by the trainer for this session.":`The trainer set ${today.tempo} bpm. Your change lasts for this sitting only.`;
+  n.textContent=today.tempo==null?"":curTempo===today.tempo?(climbOn()?`Set by the trainer: starts at ${today.tempo} and climbs ${CSTEP} bpm each time round to ${today.tempo+CW}.`:"Set by the trainer for this session."):`The trainer set ${today.tempo} bpm. Your change lasts for this sitting only${climbOn()?" and plays without the climb":""}.`;
 }
 function stageHTML(){
   const st=today.stage==null?0:today.stage,fin=st>=STAGES.length,si=Math.min(st,STAGES.length-1),S_=STAGES[si];
@@ -1876,7 +1880,7 @@ function setupView(){
         <label class="ctl" for="key">Key <select id="key">${KEYS.map(([k,pc])=>`<option value="${pc}"${pc===S.keyPc?" selected":""}>${k}</option>`).join("")}</select></label>
         <label class="ctl tempo" for="tempo">Tempo <input type="range" id="tempo" min="20" max="200" step="1" value="${curTempo}"> <b id="tempoV">${curTempo}</b> bpm</label>
         <p class="tnote" id="tnote"></p>
-        ${[["drums","Drums"],["click","Metronome (when drums are off)"],["loop","Loop"],["countin","Count-in"],["chords","Backing chords"]].map(([k,l])=>`<label class="chk" for="${k}"><input type="checkbox" id="${k}"${S[k]?" checked":""}> ${l}</label>`).join("")}
+        ${[["drums","Drums"],["click","Metronome (when drums are off)"],["loop","Loop"],["climb",`Climb the tempo: ${CSTEP} bpm faster each time round, up to ${CW} bpm above the start`],["countin","Count-in"],["chords","Backing chords"]].map(([k,l])=>`<label class="chk" for="${k}"><input type="checkbox" id="${k}"${S[k]?" checked":""}> ${l}</label>`).join("")}
       </div></div>
       <div class="mix"><h4>Mix</h4>${mixHTML()}</div>
     </div>
@@ -1889,7 +1893,7 @@ function listenPanel(){
   const opts=[`<option value="">Default microphone</option>`,...L.devices.filter(d=>d.deviceId&&d.deviceId!=="default").map(d=>`<option value="${d.deviceId}"${d.deviceId===S.micId?" selected":""}>${(d.label||"Microphone").replace(/</g,"&lt;")}</option>`)].join("");
   const bt=L.stream&&BT_RE.test(L.label);
   return `<div class="listen"><h3>Listening and scoring</h3>
-    <label class="chk" for="listen"><input type="checkbox" id="listen"${S.listen?" checked":""}> Score me with the microphone. Each step unlocks only when a test reaches the pass mark.</label>
+    <label class="chk" for="mlScore"><input type="checkbox" id="mlScore"${S.mlScore===true?" checked":""}> Score me with the microphone. Each step unlocks only when a test reaches the pass mark.</label>
     <div class="lrow"><label class="ctl" for="pass">Pass mark <select id="pass">${[100,95,90,80].map(v=>`<option value="${v}"${v===S.pass?" selected":""}>${v}%</option>`).join("")}</select></label>
       <label class="ctl" for="mic">Microphone <select id="mic">${opts}</select></label></div>
     ${L.devices.length?"":`<p class="tnote">Tap "Check the microphone" once to allow it; then you can choose which microphone to use.</p>`}
@@ -1905,12 +1909,12 @@ function listenPanel(){
 }
 /* Scoring through the guitar's USB input (11 Dec 2026): the input chosen on the Guitar Input page (gsInputId) is used, never the phone mic */
 function inputId(){try{return JSON.parse(localStorage.getItem("gsInputId")||'""')||"";}catch(e){return "";}}
-const scoreOn=()=>S.listen!==false&&!!inputId();
+const scoreOn=()=>S.mlScore===true&&!!inputId(); // 12 Dec 2026: note scoring off by default; the tempo climb does the work
 function testBtn(id){return "";} // Play & score is the bottom bar's Play button (11 Dec 2026)
 const scoredId=m=>scoreOn()&&(m==="pos"||/^i\d+$/.test(m||""));
 function testPanel(id,key){
   const sc=today.scores&&today.scores[key];
-  if(!scoreOn())return `<p class="howto"><b>▶ Play</b> in the bar at the bottom: the trainer plays it for you with the backing. Play along from the tab, and tap Done when it feels right.</p>`;
+  if(!scoreOn())return `<p class="howto"><b>▶ Play</b> in the bar at the bottom: the trainer plays it for you with the backing. Play along from the tab.${climbOn()?` It starts at <b>${today.tempo} bpm</b> and goes up ${CSTEP} bpm each time round, to <b>${today.tempo+CW}</b>, then stays there.`:""} Tap Done when it feels right${climbOn()?" at the top tempo":""}.</p>`;
   return `<p class="howto"><b>▶ Play &amp; score</b> (bottom bar): after a count-in, play it on the guitar while Guitar Studio listens through the USB cable and checks every note${S.hearNotes?"; you hear the notes and backing at the same time":"; you hear only the click"}. ${S.pass}%${S.pass<100?" or more":""} marks it done and moves you to the next step; below that, it starts again by itself after the count-in (tap Stop to stop, or Done yourself).${sc?` <span class="best">Best so far: ${sc.best}% · last ${sc.last}% · ${sc.tries} ${sc.tries===1?"try":"tries"}</span>`:""}</p>
   <div class="tpanel" id="tp-${id}" hidden></div><div class="res" id="res-${id}"></div>`;
 }
@@ -2215,6 +2219,13 @@ function chord(root,q,t,dur){
     o.frequency.value=440*Math.pow(2,(m-69)/12);gg.gain.value=g;o.connect(gg).connect(lp);o.start(t);o.stop(t+dur+.3);});
 }
 let play=null,curTempo=20;const spb=()=>60/curTempo;
+const climbOn=()=>!!(today&&today.kind==="own"&&!today.free&&today.tempo!=null&&S.climb!==false&&S.loop);
+function bpmTxt(){return "♩"+curTempo+(play&&play.climb&&curTempo<play.climb.to?" ↗"+play.climb.to:"");}
+/* one loop has finished (its last click is at tC, beat clickBeat-1): from there on, play 5 bpm faster until the top of the window */
+function climbStep(tC){if(!play||!play.climb||curTempo>=play.climb.to)return;
+  play.lastT=tC;play.lastB=play.clickBeat-1;curTempo=Math.min(play.climb.to,curTempo+CSTEP);
+  const bp=document.getElementById("nbBpm");if(bp)bp.textContent=bpmTxt();
+  const tv=document.getElementById("tempoV");if(tv)tv.textContent=curTempo;const ti=document.getElementById("tempo");if(ti)ti.value=curTempo;}
 function setBtn(id,ro,on,test){const b=document.querySelector(test?`[data-test="${id}"]`:ro==="groove"?`[data-groove="${id}"]`:ro?`[data-rhy="${id}"]`:`[data-play="${id}"]`);
   if(b&&test){b.classList.toggle("on",on);b.textContent=on?"■ Stop":"🎤 Play & score";}
   else if(b){b.classList.toggle("on",on);b.setAttribute("aria-pressed",on);
@@ -2266,7 +2277,8 @@ function goalHTML(){
 function stop(){if(!play)return;const P=play;setNowbar(false);clearInterval(play.timer);cancelAnimationFrame(play.raf);setBtn(play.id,play.ro,false,play.test);logTime(play);
   if(P.test){L.fmin=0;if(P.complete)setTimeout(()=>finishTest(P),300);else stoppedEarly(P);}
   try{if(wake){wake.release().catch(()=>{});wake=null;}}catch(e){}
-  document.querySelectorAll(".col.on,.dt.on,.col.tick").forEach(c=>c.classList.remove("on","tick"));play=null;setNowbar();if(pendingRemote)setTimeout(applyRemote,700);}
+  document.querySelectorAll(".col.on,.dt.on,.col.tick").forEach(c=>c.classList.remove("on","tick"));play=null;
+  if(P.climb){curTempo=P.climb.from;const tv=document.getElementById("tempoV");if(tv)tv.textContent=curTempo;const ti=document.getElementById("tempo");if(ti)ti.value=curTempo;}setNowbar();if(pendingRemote)setTimeout(applyRemote,700);}
 /* Pause: remember the bar you were in; Resume starts again from the top of that bar (after the count-in),
    then carries on to the end and loops the whole exercise as usual. */
 let paused=null;
@@ -2284,6 +2296,7 @@ function start(id,ro,test,fromBar){
     if(fromBar<=last){after=E;after.dr=drumsOf(E,false);E=sliceBars(E,fromBar,last);}}
   const ci=(S.countin||test)?(E.bpb<3?E.bpb*2:E.bpb):0;
   play={id,ro,test:!!test,expected:[],...E,evi:0,chi:0,base:0,clickBeat:-ci,vis:[],lastT:ctx.currentTime+.12,lastB:-ci};
+  if(!test&&!ro&&climbOn()&&curTempo===today.tempo)play.climb={from:today.tempo,to:today.tempo+CW};
   play.dr=drumsOf(E,ro);play.dri=0;if(after){play.after=after;play.resumed=fromBar;}
   play.sub=!ro&&id!=="pos"?gridOf(eventsFor(id,false,false,true).ev):0;play.tg=null;
   play.testStart=play.lastT;if(test)liveInit(play);
@@ -2310,8 +2323,8 @@ function schedule(){
     if(tH===t){const c=play.ch[play.chi++];if(S.chords&&(!play.test||(S.hearNotes&&!play.mute)))chord(c.root,c.q,tH,c.d*spb());continue;}
     if(tC===t){if(play.test&&play.clickBeat<0)(play.ci=play.ci||[]).push(tC);if(play.clickBeat<0||(S.click&&!play.dr.length))click(tC,((play.clickBeat%play.bpb)+play.bpb)%play.bpb===0);play.clickBeat++;
       if(play.clickBeat>=off+play.total&&play.evi>=play.ev.length){
-        if(play.test){play.clickBeat=Infinity;play.evi=Infinity;play.chi=Infinity;play.dri=Infinity;}else if(play.after&&S.loop){const F=play.after;play.base+=play.total;play.after=null;play.resumed=0;Object.assign(play,{ev:F.ev,ch:F.ch,dr:F.dr,total:F.total,bars:null,evi:0,chi:0,dri:0});setNowbar();}
-      else if(S.loop||play.bars||(play.id==="pos"&&parentMajor())){play.base+=play.total;play.evi=0;play.chi=0;play.dri=0;}else{const p=play;setTimeout(()=>{if(play===p)stop();},Math.max(0,(tC-now)*1000+300));play.clickBeat=Infinity;play.evi=Infinity;play.chi=Infinity;play.dri=Infinity;}}
+        if(play.test){play.clickBeat=Infinity;play.evi=Infinity;play.chi=Infinity;play.dri=Infinity;}else if(play.after&&S.loop){climbStep(tC);const F=play.after;play.base+=play.total;play.after=null;play.resumed=0;Object.assign(play,{ev:F.ev,ch:F.ch,dr:F.dr,total:F.total,bars:null,evi:0,chi:0,dri:0});setNowbar();}
+      else if(S.loop||play.bars||(play.id==="pos"&&parentMajor())){if(S.loop)climbStep(tC);play.base+=play.total;play.evi=0;play.chi=0;play.dri=0;}else{const p=play;setTimeout(()=>{if(play===p)stop();},Math.max(0,(tC-now)*1000+300));play.clickBeat=Infinity;play.evi=Infinity;play.chi=Infinity;play.dri=Infinity;}}
       continue;}
     const e=play.ev[play.evi];if(!e.rest){const m=e.m!=null?e.m:posData.notes[e.n].m;
       if(!play.test||(S.hearNotes&&!play.mute)){const gn=e.a===2?.8:e.a?.66:.5;note(m,tN,e.d*spb()*(e.last?1.6:1),e.m2!=null?gn*.8:gn);if(e.m2!=null)note(e.m2,tN,e.d*spb(),gn*.8);}}
@@ -2360,7 +2373,7 @@ function setNowbar(){
   const pb=document.getElementById("nbPlay");if(pb){pb.textContent=play?"■ Stop":scoredId(m)?"▶ Play & score":pz?"▶ Resume":"▶ Play";pb.classList.toggle("on",!!play);pb.disabled=!play&&!m;}
   const pa=document.getElementById("nbPause");if(pa)pa.hidden=!(play&&!play.test&&!play.ro);
   const rs=document.getElementById("nbRestart");if(rs)rs.hidden=!pz;
-  const bp=document.getElementById("nbBpm");if(bp){bp.hidden=!m&&!play;bp.textContent="♩"+curTempo;}
+  const bp=document.getElementById("nbBpm");if(bp){bp.hidden=!m&&!play;bp.textContent=bpmTxt();}
   const dn=document.getElementById("nbDone");if(dn)dn.hidden=!play||!pageDone();
   const sel=m&&m!=="pos"&&typeof barSel!=="undefined"?barSel[selKey(m)]:null,pp=document.getElementById("posPlay");
   const what=m==="pos"?(pp&&pp.dataset.idle?pp.dataset.idle[0].toUpperCase()+pp.dataset.idle.slice(1):"The box"):m==="cr"?(()=>{const r=crNow();return r?`${r.p.name} · ${shLab(r.sh)} · ${curTempo} bpm`:"";})():m==="w"?`Your pattern${W.name?" · "+W.name:""}${sel?(sel.a===sel.b?` · bar ${sel.a+1}`:` · bars ${sel.a+1}–${sel.b+1}`):""}`:m?`${Number(m.slice(1))+1}. ${shLab(CSH[Number(m.slice(1))])}${sel?(sel.a===sel.b?` · bar ${sel.a+1}`:` · bars ${sel.a+1}–${sel.b+1}`):""}`:"";
@@ -2933,8 +2946,8 @@ document.addEventListener("change",e=>{
   const t=e.target;
   if(view==="write"&&wHandleChange(t))return;
   if(t.id==="key"){S.keyPc=Number(t.value);persistSettings();render();}
-  else if(["click","loop","countin","chords","guide","hearNotes","drums","myTone"].includes(t.id)){S[t.id]=t.checked;persistSettings();}
-  else if(t.id==="listen"){S.listen=t.checked;persistSettings();render();}
+  else if(["click","loop","climb","countin","chords","guide","hearNotes","drums","myTone"].includes(t.id)){S[t.id]=t.checked;persistSettings();if(t.id==="climb"||t.id==="loop")setTimeout(render,0);}
+  else if(t.id==="listen"||t.id==="mlScore"){S.mlScore=t.checked;persistSettings();render();}
   else if(t.id==="pass"){S.pass=Number(t.value);persistSettings();}
   else if(t.id==="seqGap"){S.seqGap=t.value;persistSettings();Object.keys(barSel).forEach(k=>delete barSel[k]);setTimeout(render,0);}
   else if(t.id==="dsGap"){S.dsGap=t.checked;persistSettings();Object.keys(barSel).forEach(k=>delete barSel[k]);setTimeout(render,0);}
