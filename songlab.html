@@ -62,7 +62,7 @@ input[type=text],input[type=number],input[type=search],select{font:500 15px var(
 .nowch .bb{margin-left:auto;font:700 13px var(--mono);color:#c8c5bb;text-align:right}
 /* chord chart */
 .chart{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
-@media(max-width:560px){.chart{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}}
+@media(max-width:560px){.chart{grid-template-columns:minmax(0,1fr);gap:6px}}
 .bar{border:1.5px solid var(--line);border-radius:9px;background:#fff;padding:3px 4px 5px;cursor:pointer;min-width:0;position:relative}
 .bar .bn{font:600 10px var(--mono);color:var(--faint)}
 .bar .bnm{display:flex;gap:3px;min-height:20px;align-items:end;overflow:hidden}
@@ -329,11 +329,14 @@ function stopAll(){if(CI.on&&CI.cancel)CI.cancel();if(P.el&&!P.el.paused)P.el.pa
 let WL=null;async function wake(on){try{if(on&&!WL&&navigator.wakeLock){WL=await navigator.wakeLock.request("screen");WL.addEventListener("release",()=>{WL=null;});}else if(!on&&WL&&!playingNow()){await WL.release();WL=null;}}catch(e){}}
 
 /* ===================== cursor painting ===================== */
-let beatEls=[],barEls=[],lastNow=-2;
+let beatEls=[],barEls=[],lastNow=-2,lastFollow=null;
+/* keep the playing bar just under the sticky chord box, so the bars coming up fill the screen below it */
+function followBar(bar){const nb=document.querySelector(".nowch"),top=(nb?nb.getBoundingClientRect().bottom:120)+10;
+  const r=bar.getBoundingClientRect(),dy=r.top-top;if(Math.abs(dy)>4)window.scrollBy({top:dy,behavior:"smooth"});}
 function paintCursor(s,t){if(!s||V.tab!=="chords"||!beatEls.length)return;const i=CK.on?CK.cur:beatAt(s.an,t);if(i===lastNow)return;
   if(beatEls[lastNow])beatEls[lastNow].classList.remove("now");barEls.forEach(b=>b.classList.remove("play"));lastNow=i;
   const ch=chordsOf(s);const el=beatEls[i];if(el){el.classList.add("now");const bar=el.closest(".bar");if(bar){bar.classList.add("play");
-      if(pf.follow&&playingNow()){const r=bar.getBoundingClientRect();if(r.top<130||r.bottom>innerHeight-140)bar.scrollIntoView({block:"center",behavior:"smooth"});}}}
+      if(pf.follow&&playingNow()&&bar!==lastFollow){lastFollow=bar;followBar(bar);}}}
   /* now / next strip */
   const nw=$("nowCh");if(!nw)return;if(i<0){nw.innerHTML=`<span class="n">–</span><span class="x">Starts at bar 1</span>`;return;}
   const cur=ch[i];let j=i+1;while(j<ch.length&&ch[j]===cur)j++;const M=s.an.meter||4,pos=((i-(s.an.bar0||0))%M+M)%M+1,B=Math.floor((i-((s.an.bar0||0)>0?(s.an.bar0-M):0))/M)+1;
