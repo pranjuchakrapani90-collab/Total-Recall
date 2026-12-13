@@ -663,7 +663,9 @@ function positionNotes(scale,tonic,p){
 }
 function buildGroups(c,alt,N){ // one group per starting note: up through the shape, then back down
   const mx=Math.max(...c),mn=Math.min(...c),out=[];
-  for(let i=Math.max(0,-mn);i+mx<=N-1;i++){const p=(alt&&i%2)?[...c].reverse():c;out.push(p.map(o=>i+o));}
+  /* start on the lowest root that leaves room for the cell (every run starts and ends on the root) */
+  const rs=posData&&posData.notes.length===N?posData.notes.map((x,i)=>i).filter(i=>posData.notes[i].deg===0&&i+mn>=0&&i+mx<=N-1):[];
+  for(let i=rs.length?rs[0]:Math.max(0,-mn);i+mx<=N-1;i++){const p=(alt&&i%2)?[...c].reverse():c;out.push(p.map(o=>i+o));}
   for(let i=N-1;i-mx>=0;i--){if(i-mn>N-1)continue;const k=N-1-i;const p=(alt&&k%2)?[...c].reverse():c;out.push(p.map(o=>i-o));}
   return out;
 }

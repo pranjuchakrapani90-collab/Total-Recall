@@ -24,6 +24,12 @@ function bars(list){const out=[];let cur=[],t=0;list.forEach(x=>{let d=x.d;while
 function line(c,i0,steps,durs,x){let i=i0;return steps.map((s,j)=>{i=cl(c,i+s);return N_(c,i,durs[j%durs.length],x&&x[j]);});}
 const ex=(c,ch,bs,more)=>({key:c.k,ch:ch.slice(0,bs.length).concat(Array(Math.max(0,bs.length-ch.length)).fill(ch[ch.length-1])),bars:bs.map(bar),info:c.info+(more?" · "+more:"")});
 const I=n=>Array(n).fill(0);
+/* root to root: every scale or arpeggio run starts on a root and ends on a root, covering the whole shape:
+   lowest root -> top -> bottom -> back up to that root (down=true: highest root -> bottom -> top -> back down to it) */
+function rr(L,down){const isR=p=>p.deg===0;
+  if(!down){const r=L.findIndex(isR);if(r<0)return [...L,...L.slice(0,-1).reverse()];return [...L.slice(r),...L.slice(0,-1).reverse(),...L.slice(1,r+1)];}
+  let r=-1;L.forEach((p,i)=>{if(isR(p))r=i;});if(r<0)return [...L].reverse().concat(L.slice(1));
+  return [...L.slice(0,r+1).reverse(),...L.slice(1),...L.slice(r,-1).reverse()];}
 const lo=c=>Math.round(c.N*.25),mid=c=>Math.round(c.N*.5),hi=c=>Math.round(c.N*.8);
 /* motif recipes (steps + rhythm) for the motif lessons */
 const MOTS=[{s:[0,1,1],d:[Q,Q,H]},{s:[0,1,-2,1],d:[E,E,Q,H]},{s:[0,2,-1,-1],d:[Q,E,E,H]},{s:[0,-1,-1,2],d:[DQ,E,Q,Q]},{s:[0,1,1,1,-2],d:[E,E,E,E,H]},{s:[0,2,1,-1],d:[Q,Q,E,DQ]}];
@@ -38,12 +44,12 @@ const C=[
 {n:1,t:"First notes",goal:"Know your CAGED shape, play it in time, and make your first tiny melodies.",lessons:[
  {id:"1.1",t:"The shape and its roots",what:"A CAGED shape is the major scale under one hand position. The dark dots are the roots, the 'home' note of the key.",
   why:"Every solo in this course lives inside a shape. Knowing where the roots are means you always know where home is.",
-  ex:[{t:"Up the shape",how:"Every note of the shape from lowest to highest, one per beat. Say 'root' each time you hit a dark dot.",gen:v=>{const c=cx(v);return ex(c,I(8),bars(c.P.map(p=>nt(p,Q))));}},
-      {t:"Down the shape",how:"Highest to lowest. Keep the beat steady.",gen:v=>{const c=cx(v);return ex(c,I(8),bars([...c.P].reverse().map(p=>nt(p,Q))));}},
+  ex:[{t:"Up the shape",how:"Start on the lowest root, climb to the top of the shape, come all the way down to the lowest note, then walk back up to the root. One note per beat. Say 'root' each time you hit a dark dot.",gen:v=>{const c=cx(v);return ex(c,I(8),bars(rr(c.P).map((p,i,a)=>nt(p,i===a.length-1?H:Q))));}},
+      {t:"Down the shape",how:"Start on the highest root, go down to the lowest note, climb to the top, then come back down to that root. Keep the beat steady.",gen:v=>{const c=cx(v);return ex(c,I(8),bars(rr(c.P,true).map((p,i,a)=>nt(p,i===a.length-1?H:Q))));}},
       {t:"Root to root",how:"From one root up to the next root and back, in eighth notes.",gen:v=>{const c=cx(v),r=c.P.findIndex(p=>p.deg===0),up=c.P.slice(r,r+8);return ex(c,I(2),bars([...up,...up.slice(0,7).reverse()].map(p=>nt(p,E)).concat([nt(up[0],E)])));}},
       {t:"Only the roots",how:"Find every root in the shape and play just those, two beats each.",gen:v=>{const c=cx(v),rs=c.P.filter(p=>p.deg===0);return ex(c,I(2),bars([...rs,...rs.slice().reverse()].map(p=>nt(p,H,{v:1}))));}},
-      {t:"Thirds up and down",how:"Skip one note each time: 1-3, 2-4, 3-5… up the shape, then back down the same way, in eighth notes.",gen:v=>{const c=cx(v),u=[];for(let i=0;i+2<c.N;i++)u.push(c.P[i],c.P[i+2]);const d=[];for(let i=c.N-1;i-2>=0;i--)d.push(c.P[i],c.P[i-2]);return ex(c,I(8),bars([...u,...d].map(p=>nt(p,E))));}},
-      {t:"Chord tones only",how:"Only the 1, 3 and 5 of the key (the notes of the I chord) up and down the shape. These are the safest landing notes in any solo.",gen:v=>{const c=cx(v),t=c.P.filter(p=>[0,2,4].includes(p.deg));return ex(c,I(4),bars([...t,...t.slice(0,-1).reverse()].map((p,i)=>nt(p,Q,p.deg===0?{ac:1}:null))));}}]},
+      {t:"Thirds up and down",how:"Skip one note each time: 1-3, 2-4, 3-5… Start on the lowest root, go up the shape, all the way back down, then up again to land on the root, in eighth notes.",gen:v=>{const c=cx(v),r=Math.max(0,c.P.findIndex(p=>p.deg===0)),u=[];for(let i=r;i+2<c.N;i++)u.push(c.P[i],c.P[i+2]);const d=[];for(let i=c.N-1;i-2>=0;i--)d.push(c.P[i],c.P[i-2]);for(let i=0;i<r;i++)d.push(c.P[i],c.P[i+2]);return ex(c,I(8),bars([...u,...d].map(p=>nt(p,E)).concat([nt(c.P[r],H)])));}},
+      {t:"Chord tones only",how:"Only the 1, 3 and 5 of the key (the notes of the I chord) up and down the shape. These are the safest landing notes in any solo.",gen:v=>{const c=cx(v),t=c.P.filter(p=>[0,2,4].includes(p.deg));return ex(c,I(4),bars(rr(t).map((p,i,a)=>nt(p,i===a.length-1?H:Q,p.deg===0?{ac:1}:null))));}}]},
  {id:"1.2",t:"Play in time",what:"Playing exactly with the band: starting together, staying together, stopping together.",
   why:"Time is the first thing a listener hears. Simple notes in perfect time sound better than fancy notes out of time.",
   ex:[{t:"One note, four beats",how:"The root on every beat for two bars, then rest two bars. Start exactly with the band after the count-in.",gen:v=>{const c=cx(v),r=dI(c,0,lo(c));return ex(c,I(4),[Array(4).fill(0).map(()=>N_(c,r,Q)),Array(4).fill(0).map(()=>N_(c,r,Q,{v:1})),[],[]]);}},
@@ -114,7 +120,7 @@ const C=[
 {n:4,t:"Chord tones",goal:"Hear and target the notes of each chord so your lines fit the song.",lessons:[
  {id:"4.1",t:"Chord tones over one chord",what:"The root, 3rd and 5th of the chord (the green notes in the workshop) inside your shape.",
   why:"Chord tones are where phrases sound settled. Other scale notes are for travelling; chord tones are for arriving.",
-  ex:[{t:"Only R, 3 and 5",how:"Every chord tone in the shape, low to high and back.",gen:v=>{const c=cx(v),cs=ctSet(0),L=c.P.filter(p=>cs.has(p.deg));return ex(c,I(4),bars([...L,...L.slice(0,-1).reverse()].map(p=>nt(p,Q))));}},
+  ex:[{t:"Only R, 3 and 5",how:"Every chord tone in the shape, root to root: from the lowest root up to the top, down to the bottom, and back to the root.",gen:v=>{const c=cx(v),cs=ctSet(0),L=c.P.filter(p=>cs.has(p.deg));return ex(c,I(4),bars(rr(L).map((p,i,a)=>nt(p,i===a.length-1?H:Q))));}},
       {t:"End on the 3rd or 5th",how:"Short scale phrases that land on a chord tone, held.",gen:v=>{const c=cx(v),t3=dI(c,2,mid(c)),t5=dI(c,4,mid(c));return ex(c,I(4),[line(c,t3-2,[0,1,1],[Q,Q,H],[0,0,{v:1}]),[],line(c,t5+2,[0,-1,-1],[Q,Q,H],[0,0,{v:1}]),[]]);}},
       {t:"Run into a chord tone",how:"An eighth-note run whose last note lands on beat 1 of the next bar on a chord tone.",gen:v=>{const c=cx(v),t=dI(c,2,mid(c));return ex(c,I(4),[[R(Q),...line(c,t-6,[0,1,1,1,1,1],[E])],[N_(c,t,W,{v:1})],[R(Q),...line(c,t+6,[0,-1,-1,-1,-1,-1],[E])],[N_(c,t,W,{v:3})]]);}}]},
  {id:"4.2",t:"Following the changes",what:"When the chord changes, aim for a note of the new chord, often its 3rd.",
