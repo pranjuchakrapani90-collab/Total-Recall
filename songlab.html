@@ -608,14 +608,19 @@ const KPDEF={kpLo:40};
 const kpv=n=>pf[n]!=null?pf[n]:KPDEF[n];
 function cagedOf(k){const maj=majOf(k);return [["C",0,3],["A",2,5],["G",4,8],["E",7,10],["D",9,13]].map(([n,a,b])=>{let s0=(a+maj)%12,e=s0+(b-a);if(s0>=12){s0-=12;e-=12;}return {n,a:s0,b:e};});}
 /* the notes of one box, low E string to high e, each pitch once, then back down */
-function boxNotes(k,kind,w){const pcs=scalePcs(k,kind),up=[];let last=-1;
-  for(let si=5;si>=0;si--)for(let f=w.a;f<=w.b;f++){const m=OPEN[si]+f;if(pcs.indexOf(m%12)<0||m<=last)continue;up.push({si,f,m});last=m;}
+function boxNotes(k,kind,w){const pcs=scalePcs(k,kind),raw=[];let last=-1;
+  for(let si=5;si>=0;si--)for(let f=w.a;f<=w.b;f++){const m=OPEN[si]+f;if(pcs.indexOf(m%12)<0||m<=last)continue;raw.push({si,f,m});last=m;}
+  /* a shape's box can leave a scale note one fret outside the window (e.g. the A shape's 4th on the B string): fill every such gap with the stretch note, so the run never skips a degree */
+  const up=[];raw.forEach((n,i)=>{if(i){const p=raw[i-1];for(let m=p.m+1;m<n.m;m++){if(pcs.indexOf(m%12)<0)continue;
+      const fa=m-OPEN[p.si],fb=m-OPEN[n.si],c=[];if(fa>=0&&fa<=w.b+2)c.push({si:p.si,f:fa,m,d:Math.max(0,fa-w.b,w.a-fa)});
+      if(fb>=0&&fb>=w.a-2)c.push({si:n.si,f:fb,m,d:Math.max(0,fb-w.b,w.a-fb)});c.sort((x,y)=>x.d-y.d);if(c.length)up.push({si:c[0].si,f:c[0].f,m});}}up.push(n);});
   return up.concat(up.slice(0,-1).reverse().slice(0,-1));}
+const boxSpan=(w,N)=>({a:Math.min(w.a,...N.map(n=>n.f)),b:Math.max(w.b,...N.map(n=>n.f))});
 function changePairs(s){const ch=chordsOf(s),cnt={},order=[];
   for(let i=1;i<ch.length;i++){const a=ch[i-1],b=ch[i];if(a===b||a==="N"||b==="N")continue;const key=[a,b].join("|");const r=[b,a].join("|");const kk=cnt[r]!=null?r:key;
     if(cnt[kk]==null){cnt[kk]=0;order.push(kk);}cnt[kk]++;}
   return order.map(x=>({a:x.split("|")[0],b:x.split("|")[1],n:cnt[x]})).sort((x,y)=>y.n-x.n).slice(0,8);}
-function boxSVG(k,kind,w,notes){const lo=Math.max(0,w.a-(w.a>0?1:0)),hi=w.b+1,F=hi-lo,W=330,x0=26,fw=(W-x0-8)/F,y=i=>14+i*22,H=y(5)+22;
+function boxSVG(k,kind,w,notes){const sp=boxSpan(w,notes),lo=Math.max(0,sp.a-(sp.a>0?1:0)),hi=Math.max(w.b+1,sp.b),F=hi-lo,W=330,x0=26,fw=(W-x0-8)/F,y=i=>14+i*22,H=y(5)+22;
   let s=`<svg class="box" viewBox="0 0 ${W} ${H}" role="img" aria-label="scale box">`;
   for(let f=0;f<=F;f++)s+=`<line x1="${x0+f*fw}" y1="${y(0)}" x2="${x0+f*fw}" y2="${y(5)}" stroke="${lo+f===0?"#1c1b19":"#cfccc3"}" stroke-width="${lo+f===0?3:1}"/>`;
   for(let f=1;f<=F;f++)s+=`<text x="${x0+(f-.5)*fw}" y="${H-4}" font-size="10" text-anchor="middle" fill="#9a978e">${lo+f}</text>`;
@@ -635,7 +640,7 @@ function practiceHTML(s){const k=keyOf(s),{S,i,st}=kpCur(s),done=s.kpDone||{},nd
   let body="";
   if(st.mode!=="chg"){const C=cagedOf(k),w=C.find(c=>c.n===st.shape),N=boxNotes(k,st.mode,w);
     body=`<div class="fbw">${boxSVG(k,st.mode,w,N)}</div>
-      <p class="tiny muted">One note per click, up the box from the low E string and back down. Blue = ${esc(D.pcName(k.pc,k))}, the root. Alternate picking. Frets ${w.a}–${w.b}.</p>`;}
+      <p class="tiny muted">One note per click, up the box from the low E string and back down. Blue = ${esc(D.pcName(k.pc,k))}, the root. Alternate picking. Frets ${boxSpan(w,N).a}–${boxSpan(w,N).b}.</p>`;}
   else body=`<p class="tiny muted">Switch on beat 1 and strum along on every beat. The song changes between these two ${st.n} times${pf.simple?" (simple chords)":""}.</p>
       <div class="kpc"><div class="kpnow"><small>Now</small><b id="kpNow">${esc(st.a)}</b>${shapeSVG(st.a)}</div><div class="kpnext"><small>Next</small><b id="kpNext">${esc(st.b)}</b>${shapeSVG(st.b)}</div></div>
       <div class="kpdots">${[0,1,2,3].map(j=>`<i id="kpd${j}"></i>`).join("")}</div>`;
