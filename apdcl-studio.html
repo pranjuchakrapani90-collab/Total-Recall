@@ -140,7 +140,7 @@ const sv=get("sld-survey-v1")||{},sp=Object.values(sv.projects||{}).filter(p=>!p
 // Line Survey: straight back to the last survey
 if(sp[0]){$("sNext").textContent=`${sp[0].name} · ${new Date(sp[0].upd).toLocaleDateString("en-IN",{day:"numeric",month:"short"})}`;$("sLast").hidden=false;}
 </script>
-<script src="gsync.js?v=20261023"></script>
+<script src="gsync.js?v=20261213"></script>
 <script>
 /* Estimate Studio home shows BoQ Trainer and Line Survey progress, which those pages sync when opened.
    Pull both here too (same merge rules as the pages), so this page shows the other phone's work straight away. */

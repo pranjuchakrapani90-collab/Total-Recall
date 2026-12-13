@@ -1,16 +1,16 @@
-/* Guitar Studio · shared look (hub, Melodic Lead, Fingerstyle Solo, Soloing Course, Daily Drills)
+/* Guitar Studio · shared look (hub, Melodic Lead, Fingerstyle Solo, Soloing Course, Daily Drills, Song Lab)
    Loaded after each page's own styles: it only re-tones the surfaces, so every page keeps its layout and logic.
    Quiet charcoal headers with a thin section-coloured rule, warm paper, hairline borders, tabular numbers. */
 :root{
   --bg:#f6f5f1;--paper:#ffffff;--ink:#1c1b19;--muted:#6b6a64;--line:#e6e3db;
   --good:#15803d;--good-soft:#ecf7ef;
   --gs-head:#1c1b19;--gs-head-2:#26241f;--gs-head-ink:#f5f4ef;--gs-head-mute:#b4b0a5;
-  --gs-ml:#4f46e5;--gs-fs:#7c3aed;--gs-sc:#c2410c;--gs-dr:#0f766e;
+  --gs-ml:#4f46e5;--gs-fs:#7c3aed;--gs-sc:#c2410c;--gs-dr:#0f766e;--gs-sl:#0284c7;
   --gs-sec:var(--gs-ml);
   --gs-radius:14px;
   --gs-shadow:0 1px 2px #1c1b190a,0 4px 14px #1c1b190a;
 }
-body.gs-fs{--gs-sec:var(--gs-fs)}body.gs-sc{--gs-sec:var(--gs-sc)}body.gs-dr{--gs-sec:var(--gs-dr)}
+body.gs-fs{--gs-sec:var(--gs-fs)}body.gs-sc{--gs-sec:var(--gs-sc)}body.gs-dr{--gs-sec:var(--gs-dr)}body.gs-sl{--gs-sec:var(--gs-sl)}
 body{background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
 
 /* headers: one calm charcoal bar on every page, section colour as a hairline underneath */

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'"><script src="pos-guard.js"></script><script src="kvsync.js?v=20261213a"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Melodic Lead · Guitar Studio</title>
-<script src="gsync.js?v=20261023"></script>
+<script src="gsync.js?v=20261213"></script>
 <style>
 /* Layout: header with today's date + progress; sticky settings bar; today's position card; five exercise sheets; history + extra builder */
 :root{
@@ -490,7 +490,7 @@ body.hasbar .wrap{padding-bottom:96px}
     <div class="toprow"><a class="backlink" href="studio.html">← Guitar Studio</a><span id="syncBadge" class="sbadge off">☁ Sync off</span></div>
     <div class="eyebrow">Your melodic sequence patterns</div>
     <h1><a href="studio.html" style="color:inherit;text-decoration:none">Melodic Lead</a></h1>
-    <nav class="studio" aria-label="Guitar Studio sections"><a href="guitar.html" class="on" aria-current="page">Melodic Lead</a><a href="solo.html">Soloing</a><a href="drills.html">Drills</a></nav>
+    <nav class="studio" aria-label="Guitar Studio sections"><a href="guitar.html" class="on" aria-current="page">Melodic Lead</a><a href="solo.html">Soloing</a><a href="songlab.html">Song Lab</a><a href="drills.html">Drills</a></nav>
   </div>
   <div class="stats" aria-label="Your practice so far">
     <div class="stat"><b id="hStreak">0</b><span>day streak</span></div>
@@ -2247,7 +2247,8 @@ const goalSec=()=>(S.goalMin||30)*60;
 const FS_ON=false; // Fingerstyle Solo on hold from 22 Nov 2026: its minutes are hidden here
 const fsSec=k=>!FS_ON?0:(k>="2026-10-18"?["fs-v1"]:localStorage.getItem("leadpath-v1")?["fs-v1","leadpath-v1"]:["fs-v1","caged-v1","lead-v1"]).reduce((t,key)=>{try{const f=JSON.parse(localStorage.getItem(key)||"null");if(!f)return t;return t+((f.days&&f.days[k])||0)+Object.values(f.odays||{}).reduce((x,d)=>x+(d[k]||0),0);}catch(e){return t;}},0); // fingerstyle trainer minutes
 const scSec=k=>{try{const f=JSON.parse(localStorage.getItem("solo-v1")||"null");if(!f)return 0;return ((f.days&&f.days[k])||0)+Object.values(f.odays||{}).reduce((x,d)=>x+((d&&d[k])||0),0);}catch(e){return 0;}}; // Soloing Course minutes
-function todaySec(){const day=dkey(new Date());let s=Object.values(sessions).reduce((a,x)=>a+((x.days&&x.days[day])||0),0)+fsSec(day)+scSec(day);
+const slSec=k=>{try{const f=JSON.parse(localStorage.getItem("songlab-v1")||"null");if(!f)return 0;return ((f.days&&f.days[k])||0)+Object.values(f.odays||{}).reduce((x,d)=>x+((d&&d[k])||0),0);}catch(e){return 0;}}; // Song Lab minutes (free section, counts towards the goal)
+function todaySec(){const day=dkey(new Date());let s=Object.values(sessions).reduce((a,x)=>a+((x.days&&x.days[day])||0),0)+fsSec(day)+scSec(day)+slSec(day);
   if(play)s+=Math.min(90,(performance.now()-(play.lf||play.t0))/1000);if(window.GSMetro)s+=GSMetro.live();return s;}
 const mmss=s=>{s=Math.floor(s);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");};
 let goalToastDay=null;
@@ -2265,7 +2266,7 @@ function paintGoal(){
 setInterval(()=>{if(play&&performance.now()-(play.lf||play.t0)>15000)flushTime(play,false);paintGoal();},1000);
 function goalHTML(){
   const g=S.goalMin||30,days=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return d;});
-  const secOf=d=>{const k=dkey(d);return Object.values(sessions).reduce((a,x)=>a+((x.days&&x.days[k])||0),0)+fsSec(k);};
+  const secOf=d=>{const k=dkey(d);return Object.values(sessions).reduce((a,x)=>a+((x.days&&x.days[k])||0),0)+fsSec(k)+scSec(k)+slSec(k);};
   return `<div class="goal"><div class="glhead"><h3>Daily goal</h3>
       <label class="ctl" for="goalMin">Minutes a day <input type="number" id="goalMin" min="5" max="240" step="5" value="${g}" inputmode="numeric"></label></div>
     <div class="gbar"><i id="goalBar"></i></div>
@@ -3015,5 +3016,5 @@ function restartInNewFormat(old){
 
 <script src="metro.js?v=20261101"></script><script>GSMetro.mount({here:"ml",name:"Melodic Lead",bar:"#nowbar",after:"#nbPlay",meter:"4",bpm:60,
   credit:(s,fin)=>{if(!today)return;GSync.addMinutes(today,dkey(new Date()),s);persistDay(!fin);},stopPage:()=>{if(play)stop();}});</script>
-<script src="plan.js?v=20261122b"></script><script>GSPlan.watch("ml",{live:()=>(play?(performance.now()-(play.lf||play.t0))/1000:0)+GSMetro.live(),playing:()=>!!play||GSMetro.isOn(),stop:()=>{stop();GSMetro.stop();}});</script>
+<script src="plan.js?v=20261213"></script><script>GSPlan.watch("ml",{live:()=>(play?(performance.now()-(play.lf||play.t0))/1000:0)+GSMetro.live(),playing:()=>!!play||GSMetro.isOn(),stop:()=>{stop();GSMetro.stop();}});</script>
 </body></html>

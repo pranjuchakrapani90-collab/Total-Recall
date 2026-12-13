@@ -1,7 +1,7 @@
 /* Guitar Studio sync helpers, shared by the hub (studio.html) and Melodic Lead (guitar.html).
    - canon(): stable JSON for "does the cloud already have everything I have?" checks, so pages only upload when needed
    - melodies merge: sessions and patterns merge item by item instead of newest-wins
-   - pullAll(): the hub pulls every section (incl. Soloing Course) from the cloud into this device's storage (read-only, never uploads)
+   - pullAll(): the hub pulls every section (incl. Soloing Course and Song Lab) from the cloud into this device's storage (read-only, never uploads)
    - fingerprint(): 4 characters derived from the sync code, to check two phones use exactly the same code */
 (function(){
 "use strict";
@@ -90,6 +90,19 @@ function mergeSolo(st,R){let ch=false;st.solos=st.solos||{};st.del=st.del||{};st
 function soloPayload(st){const solos={};Object.values(st.solos||{}).forEach(s=>{if(s)solos[s.id]=s;});
   return {v:1,solos,del:st.del||{},days:{...(st.odays||{}),[st.dev]:st.days||{}},course:st.course||{done:{}}};}
 
+/* ---------- Song Lab: songs and tabs newest edit wins (one by one), deletions kept, minutes per phone ---------- */
+function mergeSongLab(st,R){let ch=false;st.songs=st.songs||{};st.tabs=st.tabs||{};st.del=st.del||{};st.days=st.days||{};st.odays=st.odays||{};st.ss=st.ss||{};st.oss=st.oss||{};
+  Object.entries(R.del||{}).forEach(([id,t])=>{if(!(st.del[id]>=t)){st.del[id]=t;ch=true;}});
+  ["songs","tabs"].forEach(k=>Object.values(R[k]||{}).forEach(r=>{if(!r||!r.id)return;const l=st[k][r.id];if(!l||(r.upd||0)>(l.upd||0)){st[k][r.id]=r;ch=true;}}));
+  ["songs","tabs"].forEach(k=>Object.keys(st[k]).forEach(id=>{const x=st[k][id];if(x&&st.del[id]>=(x.upd||0)){delete st[k][id];ch=true;}}));
+  Object.entries(R.days||{}).forEach(([dev,days])=>{const tgt=dev===st.dev?st.days:(st.odays[dev]=st.odays[dev]||{});
+    Object.entries(days||{}).forEach(([k,v])=>{if(v>(tgt[k]||0)){tgt[k]=v;ch=true;}});});
+  Object.entries(R.ss||{}).forEach(([dev,m])=>{const tgt=dev===st.dev?st.ss:(st.oss[dev]=st.oss[dev]||{});
+    Object.entries(m||{}).forEach(([k,v])=>{if(v>(tgt[k]||0)){tgt[k]=v;ch=true;}});});
+  return ch;}
+function songLabPayload(st){const songs={},tabs={};Object.values(st.songs||{}).forEach(s=>{if(s)songs[s.id]=s;});Object.values(st.tabs||{}).forEach(t=>{if(t)tabs[t.id]=t;});
+  return {v:1,songs,tabs,del:st.del||{},days:{...(st.odays||{}),[st.dev]:st.days||{}},ss:{...(st.oss||{}),[st.dev]:st.ss||{}}};}
+
 async function enc(o,c,slot){const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(c+slot)),k=await crypto.subtle.importKey("raw",h,{name:"AES-GCM"},false,["encrypt"]),
   iv=crypto.getRandomValues(new Uint8Array(12)),ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},k,new TextEncoder().encode(JSON.stringify(o)));
   let b="";const t=x=>{let s="";new Uint8Array(x).forEach(v=>s+=String.fromCharCode(v));return btoa(s);};return JSON.stringify({v:1,iv:t(iv),data:t(ct)});}
@@ -103,7 +116,7 @@ function melPayload(m){const S={...(m.st||{})};LOCAL_ONLY.forEach(k=>delete S[k]
 /* hub: merge every section from the cloud into this phone, then upload whatever the cloud is missing; returns true if this phone changed */
 async function pullAll(){
   const c=code();if(!c)return false;let ch=false;
-  const [mel,path,fs,so]=await Promise.all([fetchSlot(c,"#melodies"),fetchSlot(c,"#path"),fetchSlot(c,"#fingerstyle"),fetchSlot(c,"#solos")]);
+  const [mel,path,fs,so,lab]=await Promise.all([fetchSlot(c,"#melodies"),fetchSlot(c,"#path"),fetchSlot(c,"#fingerstyle"),fetchSlot(c,"#solos"),fetchSlot(c,"#songlab")]);
   if(mel){const m=get("mss-sessions")||{ds:{},st:null},before=canon(m);
     const out=mergeMelodies({sessions:m.ds||{},settings:m.st||{}},mel,["micId","latency","audioMode"]);
     const nm={ds:out.sessions,st:Object.keys(out.settings).length?out.settings:(m.st||null)};if(canon(nm)!==before){put("mss-sessions",nm);ch=true;}}
@@ -113,11 +126,13 @@ async function pullAll(){
   if(path){let st=get("leadpath-v1");if(!st&&!oldLead)st=fresh();if(st){if(!st.dev)st.dev=fresh().dev;if(mergeReps(st,path,true)){put("leadpath-v1",st);ch=true;}}}
   if(fs){let st=get("fs-v1")||fresh();if(!st.dev)st.dev=fresh().dev;if(mergeReps(st,fs,false)){put("fs-v1",st);ch=true;}}
   if(so){let st=get("solo-v1")||{};if(!st.dev)st.dev=fresh().dev;if(mergeSolo(st,so)){put("solo-v1",st);ch=true;}}
+  if(lab){let st=get("songlab-v1")||{};if(!st.dev)st.dev=fresh().dev;if(mergeSongLab(st,lab)){put("songlab-v1",st);ch=true;}}
   /* upload what only this phone has (the sections do the same when opened) */
   const m=get("mss-sessions");if(m&&(Object.keys(m.ds||{}).length||m.st)){const o=melPayload(m);if(!mel||canon(o)!==canon({v:1,sessions:mel.sessions||{},settings:mel.settings||{}}))await putSlot(c,"#melodies",o);}
   const lp=get("leadpath-v1");if(lp&&lp.dev){const o=repsPayload(lp,true);if(!path||canon(o)!==canon(path))await putSlot(c,"#path",o);}
   const f=get("fs-v1");if(f&&f.dev){const o=repsPayload(f,false);if(!fs||canon(o)!==canon(fs))await putSlot(c,"#fingerstyle",o);}
   const sl=get("solo-v1");if(sl&&sl.dev){const o=soloPayload(sl);if(!so||canon(o)!==canon(so))await putSlot(c,"#solos",o);}
+  const sb=get("songlab-v1");if(sb&&sb.dev){const o=songLabPayload(sb);if(!lab||canon(o)!==canon(lab))await putSlot(c,"#songlab",o);}
   return ch;}
 async function fingerprint(){const c=code();if(!c)return "";const h=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(c)));
   return Array.from(h.slice(0,2)).map(b=>b.toString(16).padStart(2,"0")).join("").toUpperCase();}
@@ -125,5 +140,5 @@ async function fingerprint(){const c=code();if(!c)return "";const h=new Uint8Arr
 let fpV=null;function fillFp(){document.querySelectorAll(".gsfp").forEach(el=>{if(fpV!==null&&el.textContent!==fpV)el.textContent=fpV||"no code";});}
 fingerprint().then(v=>{fpV=v;fillFp();});
 document.addEventListener("DOMContentLoaded",()=>{fillFp();try{new MutationObserver(fillFp).observe(document.body,{childList:true,subtree:true});}catch(e){}});
-window.GSync={mergeSolo,dev,addMinutes,canon,mergeMelodies,mergeSession,mergePats,mergeReps,pullAll,fingerprint,code,fetchSlot,putSlot};
+window.GSync={mergeSolo,mergeSongLab,songLabPayload,dev,addMinutes,canon,mergeMelodies,mergeSession,mergePats,mergeReps,pullAll,fingerprint,code,fetchSlot,putSlot};
 })();

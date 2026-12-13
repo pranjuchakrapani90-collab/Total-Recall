@@ -29,8 +29,12 @@ function secs(sec,k){
   if(sec==="sc")return counter(get("solo-v1"))(k);
   const lp=get("leadpath-v1");if(lp)return counter(lp)(k);
   return counter(get("caged-v1"))(k)+counter(get("lead-v1"))(k);}
-/* today's minutes per section (for the daily 30-minute goal) */
-function today(extra){const k=dkey(new Date());return act(k).map(p=>({...p,sec:secs(p.k,k)+((extra&&extra[p.k])||0)}));}
+/* today's minutes per section (for the daily 30-minute goal).
+   Song Lab (13 Dec 2026) is outside the cycle: you open it when you like, but its minutes count towards the goal,
+   so it is added here as a row with free:true (min 0) and never takes part in cycle() or next(). */
+const SL={k:"sl",n:"Song Lab",ico:"🎧",href:"songlab.html",min:0,col:"#0284c7",free:true};
+function today(extra){const k=dkey(new Date());return act(k).map(p=>({...p,sec:secs(p.k,k)+((extra&&extra[p.k])||0)}))
+  .concat([{...SL,sec:counter(get("songlab-v1"))(k)+((extra&&extra.sl)||0)}]);}
 /* the open cycle: replay every day since START; a cycle closes once each section has 10 minutes in it */
 function cycle(extra){
   const tk=dkey(new Date()),bank={};PLAN.forEach(p=>{bank[p.k]=0;});let n=0,closed=null;
@@ -101,5 +105,5 @@ function watch(here,o){style();o=o||{};const live=()=>{try{return Math.max(0,Mat
   tick();setInterval(tick,1000);window.GSPlanTick=tick;}
 function show(html,col){const el=document.createElement("div");el.className="gsp-nudge";el.setAttribute("role","status");el.style.setProperty("--c",col);el.innerHTML=html;
   el.querySelector("button").onclick=()=>el.remove();document.body.appendChild(el);}
-window.GSPlan={LABEL:act(dkey(new Date())).map(p=>p.min).join(" + "),PLAN,today,cycle,next,skip,barHTML,watch,style,mm};
+window.GSPlan={LABEL:act(dkey(new Date())).map(p=>p.min).join(" + "),PLAN,SL,today,cycle,next,skip,barHTML,watch,style,mm};
 })();

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'"><script src="pos-guard.js"></script><script src="kvsync.js?v=20261213a"></script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1c1b19">
 <title>Guitar Studio · Pranju OS</title>
-<script src="gsync.js?v=20261023"></script>
+<script src="gsync.js?v=20261213"></script>
 <script src="studio-data.js?v=20261020e"></script>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
@@ -197,7 +197,7 @@ details.more>section+section{margin-top:18px}
     <p class="advice" id="advice" hidden></p>
   </section>
 
-  <nav class="apps" aria-label="Sections"><a class="app" href="guitar.html"><i><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg></i><span>Melodic Lead</span></a><a class="app" href="solo.html"><i><svg viewBox="0 0 24 24"><path d="M3 16c2.5 0 2.5-6 5-6s2.5 8 5 8 2.5-12 5-12c1.5 0 1.8 2 3 3"/></svg></i><span>Soloing</span></a><a class="app" href="drills.html"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8"/></svg></i><span>Drills</span></a><a class="app" href="guitar-input.html"><i><svg viewBox="0 0 24 24"><path d="M9 2v5M15 2v5"/><path d="M6.5 7h11v4a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.5V22"/></svg></i><span>Guitar Input</span></a></nav>
+  <nav class="apps" aria-label="Sections"><a class="app" href="guitar.html"><i><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg></i><span>Melodic Lead</span></a><a class="app" href="solo.html"><i><svg viewBox="0 0 24 24"><path d="M3 16c2.5 0 2.5-6 5-6s2.5 8 5 8 2.5-12 5-12c1.5 0 1.8 2 3 3"/></svg></i><span>Soloing</span></a><a class="app" href="songlab.html"><i><svg viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg></i><span>Song Lab</span></a><a class="app" href="drills.html"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8"/></svg></i><span>Drills</span></a><a class="app" href="guitar-input.html"><i><svg viewBox="0 0 24 24"><path d="M9 2v5M15 2v5"/><path d="M6.5 7h11v4a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.5V22"/></svg></i><span>Guitar Input</span></a></nav>
 
   <details class="more" id="more"><summary>Practice notes</summary>
   <section class="panel" aria-label="Practice notes">
@@ -206,7 +206,7 @@ details.more>section+section{margin-top:18px}
       <label>What went well<textarea id="nGood" rows="2" placeholder="e.g. pattern 7 clean at 45 bpm in shape C"></textarea></label>
       <label>Fix next time<textarea id="nFix" rows="2" placeholder="e.g. pick stroke drifts on string crossings in shape A"></textarea></label>
     </div>
-    <div class="nrow"><select id="nSec" aria-label="Section"><option value="">General</option><option value="ml">Melodic Lead</option><option value="sc">Soloing Course</option><option value="dr">Daily Drills</option></select>
+    <div class="nrow"><select id="nSec" aria-label="Section"><option value="">General</option><option value="ml">Melodic Lead</option><option value="sc">Soloing Course</option><option value="sl">Song Lab</option><option value="dr">Daily Drills</option></select>
       <button class="pri" id="nSave" type="button" disabled>Save note</button><span id="nMsg" style="font-size:13px;color:var(--muted)"></span></div>
     <ul class="nlist" id="nList"></ul>
     <button class="linkb" id="nMore" type="button" hidden></button>
@@ -214,7 +214,7 @@ details.more>section+section{margin-top:18px}
   </details>
 </main>
 
-<script src="plan.js?v=20261122b"></script>
+<script src="plan.js?v=20261213"></script>
 <script>
 "use strict";
 const NUL=document.createElement("div"),$=id=>document.getElementById(id)||NUL;
@@ -222,14 +222,14 @@ const get=k=>{try{return JSON.parse(localStorage.getItem(k)||"null");}catch(e){r
 const pad=n=>String(n).padStart(2,"0"),dkey=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 /* chart colours: checked so each section stays distinguishable, colour-blind readers included */
-const COL={ml:"#4f46e5",fs:"#db2777",sc:"#d97706",lc:"#a8a29e",dr:"#0d9488"},NAME={ml:"Melodic Lead",fs:"Fingerstyle Solo",sc:"Soloing Course",lc:"Lead Course",dr:"Daily Drills"};
+const COL={ml:"#4f46e5",fs:"#db2777",sc:"#d97706",lc:"#a8a29e",dr:"#0d9488",sl:"#0284c7"},NAME={ml:"Melodic Lead",fs:"Fingerstyle Solo",sc:"Soloing Course",lc:"Lead Course",dr:"Daily Drills",sl:"Song Lab"};
 
-/* every section's seconds, day by day: {day:{ml,fs,sc,lc,dr}} */
+/* every section's seconds, day by day: {day:{ml,fs,sc,lc,dr,sl}} (Song Lab counts towards the goal; drills do not) */
 function dayMap(){
   const M={},add=(day,k,v)=>{if(!v)return;(M[day]=M[day]||{})[k]=(M[day][k]||0)+v;};
   const mel=get("mss-sessions")||{};Object.values(mel.ds||{}).forEach(x=>Object.entries((x&&x.days)||{}).forEach(([d,v])=>add(d,"ml",v)));
   const cnt=(o,k,before)=>{if(!o)return;const f=(m)=>Object.entries(m||{}).forEach(([d,v])=>{if(!before||d<before)add(d,k,v);});f(o.days);Object.values(o.odays||{}).forEach(f);};
-  if(FS_ON)cnt(get("fs-v1"),"fs");cnt(get("solo-v1"),"sc");
+  if(FS_ON)cnt(get("fs-v1"),"fs");cnt(get("solo-v1"),"sc");cnt(get("songlab-v1"),"sl");
   const lp=get("leadpath-v1");if(lp)cnt(lp,"lc","2026-10-18");else{cnt(get("caged-v1"),"lc","2026-10-18");cnt(get("lead-v1"),"lc","2026-10-18");}
   GSData.runs().forEach(r=>add(r.day,"dr",r.sec||0));
   return M;}
@@ -304,7 +304,7 @@ function months(M,goal){
 addEventListener("resize",()=>{const b=$("months");b.scrollLeft=(b.children.length-1-monBack)*b.clientWidth;});
 
 /* stacked columns, one per bucket; a top data-end rounded at 4px, 2px gaps between segments */
-const ORD=["ml","sc","fs","lc","dr"];
+const ORD=["ml","sc","sl","fs","lc","dr"];
 function topRound(x,y,w,h,r){r=Math.min(r,h,w/2);return `M${x},${y+h}V${y+r}Q${x},${y} ${x+r},${y}H${x+w-r}Q${x+w},${y} ${x+w},${y+r}V${y+h}Z`;}
 function stackChart(el,tipEl,B,goalLine,dflt){
   /* B: [{lab,full,today,parts:{ml:sec..}}] */
@@ -357,7 +357,7 @@ function insights(M,goal){
    stackChart($("weeks8"),$("wkTip"),B,best>=goal*7*60*.4?goal*7:0,`best week ${Math.round(best/60)} min · goal ${goal*7}`);}
 
   /* split of the last 30 days */
-  const S={ml:0,sc:0,fs:0,lc:0,dr:0};for(let i=0;i<30;i++){const x=new Date();x.setDate(x.getDate()-i);Object.entries(M[dkey(x)]||{}).forEach(([k,v])=>{S[k]=(S[k]||0)+v;});}
+  const S={ml:0,sc:0,sl:0,fs:0,lc:0,dr:0};for(let i=0;i<30;i++){const x=new Date();x.setDate(x.getDate()-i);Object.entries(M[dkey(x)]||{}).forEach(([k,v])=>{S[k]=(S[k]||0)+v;});}
   const T=Object.values(S).reduce((a,b)=>a+b,0);
   const keys=Object.keys(S).filter(k=>S[k]>0);
   $("sbar").innerHTML=T?keys.map(k=>`<i style="width:${S[k]/T*100}%;background:${COL[k]}" title="${NAME[k]}"></i>`).join(""):"";

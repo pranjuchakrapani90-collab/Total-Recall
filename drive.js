@@ -7,6 +7,7 @@
      connect()                         -> goes to Google's consent page; comes back to Travel Studio with ?drive=ok
      disconnect()
      find({key:value})                 -> [{id,name,size}] files this app made with those appProperties
+     list(query, n)                    -> [{id,name,size,mimeType,modifiedTime}] any Drive files matching a Drive query (Song Lab)
      upload(folder, name, blob, props) -> {id,name,size}   folder: "gps" | "photos" (resumable, any size)
      uploadSub(key, label, name, blob, props) -> same, into a sub-folder of Pranju OS made on first use (e.g. "Task files")
      download(id)                      -> Blob
@@ -92,9 +93,13 @@ async function put(id,blob){
 async function exportText(id,mime){
   var r=await gfetch(API+"/files/"+encodeURIComponent(id)+"/export?mimeType="+encodeURIComponent(mime||"text/csv"));
   if(!r.ok)throw await fail(r,"Drive read");return r.text()}
+/* Song Lab (13 Dec 2026): any of your Drive files by a Drive query (the app has full Drive access), newest first.
+   list("mimeType contains 'audio/'", 50) -> [{id,name,size,mimeType,modifiedTime}] */
+async function list(q,n){var r=await gfetch(API+"/files?spaces=drive&pageSize="+(n||50)+"&orderBy=modifiedTime%20desc&fields=files(id,name,size,mimeType,modifiedTime)&q="+encodeURIComponent(q));
+  if(!r.ok)throw await fail(r,"Drive search");return (await r.json()).files||[]}
 async function download(id){var r=await gfetch(API+"/files/"+encodeURIComponent(id)+"?alt=media");if(!r.ok)throw await fail(r,"Drive download");return r.blob()}
 async function trash(id){var r=await gfetch(API+"/files/"+encodeURIComponent(id),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({trashed:true})});if(!r.ok&&r.status!==404)throw await fail(r,"Drive delete")}
-window.PosDrive={status:status,connected:connected,connect:connect,disconnect:disconnect,find:find,upload:upload,uploadSub:uploadSub,download:download,trash:trash,create:create,put:put,exportText:exportText,
+window.PosDrive={status:status,connected:connected,connect:connect,disconnect:disconnect,find:find,list:list,upload:upload,uploadSub:uploadSub,download:download,trash:trash,create:create,put:put,exportText:exportText,
   viewUrl:function(id){return "https://drive.google.com/file/d/"+encodeURIComponent(id)+"/view"},
   get result(){var r=result;result="";return r}};
 })();
