@@ -161,6 +161,7 @@ details.more>section+section{margin-top:18px}
   <a class="backlink" href="./">← Pranju OS</a>
   <div class="eyebrow">Guitar practice</div>
   <h1>Guitar Studio</h1>
+  <nav class="studio" aria-label="Guitar Studio sections"><a href="guitar.html">Melodic Lead</a><a href="solo.html">Soloing</a><a href="songlab.html">Song Lab</a></nav>
 
   <p id="hubSync"></p>
 </div></header>
@@ -197,7 +198,7 @@ details.more>section+section{margin-top:18px}
     <p class="advice" id="advice" hidden></p>
   </section>
 
-  <nav class="apps" aria-label="Sections"><a class="app" href="guitar.html"><i><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg></i><span>Melodic Lead</span></a><a class="app" href="solo.html"><i><svg viewBox="0 0 24 24"><path d="M3 16c2.5 0 2.5-6 5-6s2.5 8 5 8 2.5-12 5-12c1.5 0 1.8 2 3 3"/></svg></i><span>Soloing</span></a><a class="app" href="songlab.html"><i><svg viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg></i><span>Song Lab</span></a><a class="app" href="drills.html"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8"/></svg></i><span>Drills</span></a><a class="app" href="guitar-input.html"><i><svg viewBox="0 0 24 24"><path d="M9 2v5M15 2v5"/><path d="M6.5 7h11v4a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.5V22"/></svg></i><span>Guitar Input</span></a></nav>
+  <nav class="apps" aria-label="Tools"><a class="app" href="guitar-input.html"><i><svg viewBox="0 0 24 24"><path d="M9 2v5M15 2v5"/><path d="M6.5 7h11v4a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.5V22"/></svg></i><span>Guitar Input</span></a></nav>
 
   <details class="more" id="more"><summary>Practice notes</summary>
   <section class="panel" aria-label="Practice notes">
@@ -206,7 +207,7 @@ details.more>section+section{margin-top:18px}
       <label>What went well<textarea id="nGood" rows="2" placeholder="e.g. pattern 7 clean at 45 bpm in shape C"></textarea></label>
       <label>Fix next time<textarea id="nFix" rows="2" placeholder="e.g. pick stroke drifts on string crossings in shape A"></textarea></label>
     </div>
-    <div class="nrow"><select id="nSec" aria-label="Section"><option value="">General</option><option value="ml">Melodic Lead</option><option value="sc">Soloing Course</option><option value="sl">Song Lab</option><option value="dr">Daily Drills</option></select>
+    <div class="nrow"><select id="nSec" aria-label="Section"><option value="">General</option><option value="ml">Melodic Lead</option><option value="sc">Soloing Course</option><option value="sl">Song Lab</option></select>
       <button class="pri" id="nSave" type="button" disabled>Save note</button><span id="nMsg" style="font-size:13px;color:var(--muted)"></span></div>
     <ul class="nlist" id="nList"></ul>
     <button class="linkb" id="nMore" type="button" hidden></button>
@@ -224,14 +225,13 @@ const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",
 /* chart colours: checked so each section stays distinguishable, colour-blind readers included */
 const COL={ml:"#4f46e5",fs:"#db2777",sc:"#d97706",lc:"#a8a29e",dr:"#0d9488",sl:"#0284c7"},NAME={ml:"Melodic Lead",fs:"Fingerstyle Solo",sc:"Soloing Course",lc:"Lead Course",dr:"Daily Drills",sl:"Song Lab"};
 
-/* every section's seconds, day by day: {day:{ml,fs,sc,lc,dr,sl}} (Song Lab counts towards the goal; drills do not) */
+/* every section's seconds, day by day: {day:{ml,fs,sc,lc,dr,sl}} (Song Lab counts towards the goal) */
 function dayMap(){
   const M={},add=(day,k,v)=>{if(!v)return;(M[day]=M[day]||{})[k]=(M[day][k]||0)+v;};
   const mel=get("mss-sessions")||{};Object.values(mel.ds||{}).forEach(x=>Object.entries((x&&x.days)||{}).forEach(([d,v])=>add(d,"ml",v)));
   const cnt=(o,k,before)=>{if(!o)return;const f=(m)=>Object.entries(m||{}).forEach(([d,v])=>{if(!before||d<before)add(d,k,v);});f(o.days);Object.values(o.odays||{}).forEach(f);};
   if(FS_ON)cnt(get("fs-v1"),"fs");cnt(get("solo-v1"),"sc");cnt(get("songlab-v1"),"sl");
   const lp=get("leadpath-v1");if(lp)cnt(lp,"lc","2026-10-18");else{cnt(get("caged-v1"),"lc","2026-10-18");cnt(get("lead-v1"),"lc","2026-10-18");}
-  GSData.runs().forEach(r=>add(r.day,"dr",r.sec||0));
   return M;}
 const FS_ON=false; // Fingerstyle Solo on hold from 22 Nov 2026: hidden from charts, totals, notes and advice
 const secTot=(m,withDr)=>m?Object.entries(m).reduce((a,[k,v])=>a+(k==="dr"&&!withDr?0:v),0):0;
@@ -240,8 +240,8 @@ function render(){
   const mel=get("mss-sessions")||{},fs=get("fs-v1")||{},so=get("solo-v1")||{};
   const M=dayMap(),now=new Date(),tk=dkey(now);
   const goal=(mel.st&&mel.st.goal30&&mel.st.goalMin)?mel.st.goalMin:30;
-  const tsec=secTot(M[tk]),tmin=Math.floor(tsec/60),drm=Math.floor(((M[tk]||{}).dr||0)/60);
-  $("dateTxt").textContent=now.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"})+(drm?` · +${drm} min drills`:"");
+  const tsec=secTot(M[tk]),tmin=Math.floor(tsec/60);
+  $("dateTxt").textContent=now.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"});
   $("tMin").textContent=tmin;$("tGoal").textContent=goal;
   const f=Math.min(1,tsec/60/goal),C=2*Math.PI*52;$("ringArc").setAttribute("stroke-dasharray",`${(f*C).toFixed(1)} ${C.toFixed(1)}`);
   $("ring").classList.toggle("met",tmin>=goal);
@@ -269,12 +269,6 @@ function render(){
    $("sEx").textContent=Object.keys((so.course&&so.course.done)||{}).length;$("sFin").textContent=L.filter(x=>x.done).length;
    let t=0;for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()-i);t+=((M[dkey(d)]||{}).sc||0);}$("sWeek").textContent=Math.floor(t/60);
    const cur=so.cur&&(so.solos||{})[so.cur];if(cur&&!cur.done)$("sNext").textContent=`Continue: ${cur.name}`;}
-
-  /* Daily Drills: highest level passed + 1 in each */
-  {const lvl=k=>{const R=GSData.runs(k),p=R.filter(r=>r.pass).reduce((a,r)=>Math.max(a,r.lv||0),0);return R.length?Math.min(p+1,6):1;};
-   $("dFb").textContent=lvl("fb");$("dIv").textContent=lvl("iv");$("dSd").textContent=lvl("sd");
-   const today=GSData.runs().filter(r=>r.day===tk);const kinds=new Set(today.map(r=>r.kind));
-   $("dNext").textContent=today.length?`${today.length} round${today.length>1?"s":""} today · ${3-kinds.size?`${3-kinds.size} drill${3-kinds.size>1?"s":""} untouched`:"all three done"}`:"One round of each is a good warm-up";}
 
   insights(M,goal);notesList();}
 
@@ -368,7 +362,6 @@ function insights(M,goal){
   const core=(FS_ON?["ml","sc","fs"]:["ml","sc"]).map(k=>({k,v:S[k]||0}));const lo=core.slice().sort((x,y)=>x.v-y.v)[0],hi=core.slice().sort((x,y)=>y.v-x.v)[0];
   if(T<60)a="";
   else if(hi.v>0&&lo.v<hi.v*.5)a=`${NAME[lo.k]} has had ${Math.round(lo.v/60)} min in 30 days against ${Math.round(hi.v/60)} for ${NAME[hi.k]}. Start your next sitting there so the cycle stays balanced.`;
-  else if(!S.dr)a="No drills in the last 30 days. Two minutes of Fretboard Notes before a section makes the CAGED shapes easier to name.";
   else if(gd<10)a=`Goal met on ${gd} of the last 30 days. Shorter, daily sittings beat long occasional ones: aim for one full section every day.`;
   else a=`Goal met on ${gd} of the last 30 days. Keep the streak going and let the tempo climb.`;
   $("advice").hidden=!a;$("advice").textContent=a;}
