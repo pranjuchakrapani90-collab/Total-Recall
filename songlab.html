@@ -62,19 +62,21 @@ input[type=text],input[type=number],input[type=search],select{font:500 15px var(
 .nowch .bb{margin-left:auto;font:700 13px var(--mono);color:#c8c5bb;text-align:right}
 /* chord chart */
 .chart{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
-@media(max-width:380px){.chart{gap:3px}}
+@media(max-width:560px){.chart{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}}
 .bar{border:1.5px solid var(--line);border-radius:9px;background:#fff;padding:3px 4px 5px;cursor:pointer;min-width:0;position:relative}
 .bar .bn{font:600 10px var(--mono);color:var(--faint)}
-.bar .bt{display:grid;grid-template-columns:repeat(var(--m,4),minmax(0,1fr));gap:1px;min-height:24px;align-items:end}
-.bc{font:750 15px/1.15 var(--body);white-space:nowrap;overflow:visible;padding:1px 0;border-radius:5px;color:var(--ink);min-width:0}
-.bc.cont{color:transparent}.bc.cont::before{content:"·";color:#d6d3ca;font-weight:400}
-.bc.lo{color:var(--warn)}
-.bc.nc{color:var(--faint);font-weight:500}
-.bc.now{background:var(--acc);color:#fff!important}.bc.now.cont::before{color:#fff}
+.bar .bnm{display:flex;gap:3px;min-height:20px;align-items:end;overflow:hidden}
+.bar .bnm span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:clip;font:750 15px/1.15 var(--body);color:var(--ink);letter-spacing:-.2px}
+@media(min-width:561px){.bar .bnm.n2 span{font-size:13px}}.bar .bnm.n3 span{font-size:12.5px;letter-spacing:-.3px}.bar .bnm.n4 span{font-size:11px;letter-spacing:-.5px}
+.bar .bnm span.lo{color:var(--warn)}.bar .bnm span.nc{color:var(--faint);font-weight:500}
+.bar .bt{display:grid;grid-template-columns:repeat(var(--m,4),minmax(0,1fr));gap:2px;margin-top:3px}
+.bc{display:block;height:6px;border-radius:3px;background:#ece9e1;min-width:0}
+.bc.nc{background:transparent;border:1px dashed #e2dfd6}
+.bc.now{background:var(--acc)}
 .bar.inloop{background:#f0f8fd;border-color:#9fd0ec}.bar.play{border-color:var(--acc);box-shadow:0 0 0 2px #7dd3fc}
 .bar.l0::after,.bar.l1::after{position:absolute;top:2px;right:4px;font:700 9px var(--body);color:var(--acc-ink)}
 .bar.l0::after{content:"LOOP ▸"}.bar.l1::after{content:"◂ END"}
-.chart.edit .bc{outline:1px dashed #c9c5b9;outline-offset:-1px}
+.chart.edit .bc{height:16px;outline:1px dashed #c9c5b9;outline-offset:-1px}
 .shapes{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
 .shape{flex:none;text-align:center;font:700 13px var(--body);width:76px}
 .shape svg{width:76px;height:auto;display:block}
@@ -436,10 +438,11 @@ function songHTML(s){const k=keyOf(s),an=s.an,TBS=tabsOf(s.id);
 /* ----- Chords ----- */
 function chordsHTML(s){const an=s.an,B=barsOf(an),ch=chordsOf(s),M=an.meter||4,L=V.loop,la=L?Math.min(L.a,L.b):-1,lb=L?Math.max(L.a,L.b):-1;
   const used=[];ch.forEach(c=>{if(c!=="N"&&used.indexOf(c)<0)used.push(c);});
-  const bars=B.map((b,k)=>{const cells=b.map((i,j)=>{if(i<0)return `<span class="bc nc" data-beat="-1"></span>`;const c=ch[i],prev=j===0?null:ch[b[j-1]];
-      const show=j===0||b[j-1]<0||c!==prev,lo=(an.conf[i]||0)<0.3&&c!=="N";
-      return `<span class="bc${show?"":" cont"}${lo?" lo":""}${c==="N"?" nc":""}" data-beat="${i}">${show?(c==="N"?"–":esc(c)):""}</span>`;}).join("");
-    return `<div class="bar${k>=la&&k<=lb?" inloop":""}${k===la?" l0":""}${k===lb&&lb!==la?" l1":""}" data-bar="${k}" style="--m:${M}"><div class="bn">${k+1}</div><div class="bt">${cells}</div></div>`;}).join("");
+  const bars=B.map((b,k)=>{const cells=b.map(i=>`<span class="bc${i<0?" nc":""}" data-beat="${i<0?-1:i}"></span>`).join("");
+    const runs=[];b.forEach((i,j)=>{const c=i<0?null:ch[i],r=runs[runs.length-1];if(r&&r.c===c&&!(i<0)&&!(b[j-1]<0))r.n++;else runs.push({c,n:1,i});});
+    const nm=runs.map(r=>r.c===null?`<span style="flex:${r.n}"></span>`:`<span style="flex:${r.n}" class="${r.c==="N"?"nc":(an.conf[r.i]||0)<0.3?"lo":""}">${r.c==="N"?"–":esc(r.c)}</span>`).join("");
+    const nn=runs.filter(r=>r.c!==null).length;
+    return `<div class="bar${k>=la&&k<=lb?" inloop":""}${k===la?" l0":""}${k===lb&&lb!==la?" l1":""}" data-bar="${k}" style="--m:${M}"><div class="bn">${k+1}</div><div class="bnm${nn>=4?" n3 n4":nn===3?" n3":nn===2?" n2":""}">${nm}</div><div class="bt">${cells}</div></div>`;}).join("");
   const lt=loopTimes(s);
   return `<div class="nowch" id="nowCh"><span class="n">–</span><span class="x">Press play</span></div>
   <section class="card"><div class="row between"><h3>Chord chart</h3>
