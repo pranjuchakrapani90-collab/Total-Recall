@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'"><script src="pos-guard.js"></script><script src="kvsync.js?v=20261213a" data-reload="beat-workout"></script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1c1b19">
+<title>Beat Workout · Health Studio</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+/* Beat Workout. Same family as health.html: warm paper, charcoal, teal. The player is a dark full screen so it reads from across the room. */
+:root{--bg:#f6f5f1;--paper:#fff;--ink:#1c1b19;--muted:#6b6a64;--faint:#a3a198;--line:#e6e3db;--soft:#f0eee8;
+  --acc:#0f766e;--acc-soft:#e6f3f1;--acc-2:#14b8a6;--good:#15803d;--good-soft:#ecf7ef;--bad:#b91c1c;--bad-soft:#fdf0ee;--warn:#92400e;--warn-soft:#fbf3e4;
+  --body:system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+body.tr-hl{--tr-rule:#0f766e}
+header{padding:calc(14px + env(safe-area-inset-top,0px)) 16px 18px}
+.hin{max-width:760px;margin:0 auto}
+.backlink{font-size:13px;text-decoration:none}
+h1{font:750 clamp(26px,6vw,36px)/1.1 var(--body);margin:6px 0 2px}
+.wrap{max-width:760px;margin:0 auto;padding:14px 12px 48px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:14px 16px;box-shadow:0 1px 2px #1c1b190a,0 4px 14px #1c1b190a}
+.card h2{font:700 16px/1.3 var(--body);margin:0 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.card h2 small{font:500 12px var(--body);color:var(--muted)}
+.muted{color:var(--muted)}.small{font-size:13px;margin:0}
+button{font:600 14px var(--body);border:0;border-radius:10px;padding:9px 14px;background:var(--acc);color:#fff;cursor:pointer}
+button.ghost{background:var(--acc-soft);color:var(--acc)}
+button.plain{background:var(--soft);color:var(--ink)}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.lbl{font:600 11px var(--body);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}
+.lbl:first-of-type{margin-top:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:650 14px/1 var(--body);padding:10px 13px;border-radius:99px;background:var(--soft);color:var(--ink);border:1px solid transparent}
+.chip.on{background:var(--acc);color:#fff}
+.chip small{font-weight:500;opacity:.75;margin-left:4px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tog{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;user-select:none}
+.tog input{width:20px;height:20px;accent-color:var(--acc)}
+.go{width:100%;font-size:18px;padding:15px;border-radius:14px;margin-top:16px}
+.est{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.est div{background:var(--soft);border-radius:12px;padding:8px 10px;font-size:11.5px;color:var(--muted)}
+.est b{display:block;font:750 18px/1.2 var(--body);color:var(--ink)}
+.plan{display:flex;flex-direction:column;margin-top:4px}
+.pl{display:grid;grid-template-columns:56px 1fr auto;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--soft);cursor:pointer;background:none;color:var(--ink);text-align:left;font-weight:400;border-radius:0;width:100%}
+.pl:first-child{border-top:0}
+.pl svg{width:56px;height:56px;background:var(--soft);border-radius:10px}
+.pl b{font-weight:650;font-size:14.5px;display:block}.pl span{font-size:12.5px;color:var(--muted)}
+.pl em{font-style:normal;font-size:12.5px;color:var(--muted);white-space:nowrap;text-align:right}
+.ph{font:600 10.5px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--acc);padding:10px 0 2px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font:600 11px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+td{padding:8px 4px;border-bottom:1px solid var(--soft);text-align:right}
+td button{background:none;color:var(--faint);padding:2px 6px;font-size:15px}
+.empty{font-size:14px;color:var(--muted);padding:14px 0;text-align:center}
+.src{font-size:12px;color:var(--muted);line-height:1.5}
+.note{background:var(--warn-soft);color:var(--warn);border-radius:12px;padding:9px 12px;font-size:13px;margin-top:10px}
+
+/* sheet */
+.scrim{position:fixed;inset:0;background:#1c1b1966;display:flex;align-items:flex-end;justify-content:center;z-index:9}
+.sheet{background:var(--paper);width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom,0px));max-height:92vh;overflow:auto}
+@media(min-width:600px){.scrim{align-items:center}.sheet{border-radius:18px}}
+.sheet h3{margin:0 0 4px;font:700 18px var(--body)}
+.sheet .big{width:100%;max-width:300px;display:block;margin:6px auto;background:#23221f;border-radius:16px}
+.acts{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+
+/* player */
+#player{position:fixed;inset:0;z-index:20;background:#161514;color:#f4f2ec;display:none;flex-direction:column;
+  padding:calc(10px + env(safe-area-inset-top,0px)) 14px calc(12px + env(safe-area-inset-bottom,0px));gap:10px;overflow:hidden}
+#player.on{display:flex}
+.ptop{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px;color:#bdbab1}
+.ptop b{font:750 22px/1 var(--body);color:#fff}
+.phase{font:700 11px var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--acc-2)}
+.prog{height:8px;border-radius:99px;background:#2d2b28;position:relative;overflow:hidden}
+.prog i{position:absolute;left:0;top:0;bottom:0;background:var(--acc-2);border-radius:99px}
+.prog s{position:absolute;top:0;bottom:0;width:2px;background:#161514}
+.pmain{flex:1;display:flex;flex-direction:column;gap:10px;min-height:0}
+.now{flex:1;min-height:0;background:#211f1d;border-radius:20px;display:flex;flex-direction:column;align-items:center;padding:10px 12px 12px;position:relative}
+.tag{font:700 11px var(--body);letter-spacing:.12em;text-transform:uppercase;color:#8d8a82;align-self:flex-start}
+.now svg{flex:1;min-height:0;width:100%;max-height:52vh}
+.mname{font:800 clamp(24px,7vw,40px)/1.1 var(--body);text-align:center;margin-top:2px}
+.mcue{font-size:clamp(14px,3.8vw,18px);color:#cfccc3;text-align:center;margin-top:4px;min-height:1.4em}
+.mcue b{color:var(--acc-2)}
+.view{position:absolute;right:14px;top:10px;font-size:11.5px;color:#8d8a82}
+.counts{display:flex;gap:7px;margin-top:10px}
+.counts i{width:clamp(22px,7vw,32px);height:clamp(22px,7vw,32px);border-radius:50%;background:#2f2d2a;display:grid;place-items:center;font:700 13px var(--body);font-style:normal;color:#77746c;transition:transform .08s}
+.counts i.on{background:var(--acc-2);color:#06201d;transform:scale(1.18)}
+.mleft{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;font-size:13px;color:#a7a49b}
+.mleft .prog{flex:1;height:5px}
+.next{background:#211f1d;border-radius:18px;display:grid;grid-template-columns:96px 1fr auto;gap:12px;align-items:center;padding:8px 14px 8px 8px;transition:background .2s,box-shadow .2s}
+.next svg{width:96px;height:96px;opacity:.75}
+.next .nn{font:750 19px/1.2 var(--body)}
+.next .ns{font-size:12.5px;color:#a7a49b}
+.next .cd{font:800 40px/1 var(--body);color:var(--acc-2);min-width:44px;text-align:center}
+.next.soon{background:#123b37;box-shadow:0 0 0 2px var(--acc-2) inset}
+.next.soon svg{opacity:1}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.stats div{background:#211f1d;border-radius:12px;padding:6px 8px;font-size:11px;color:#8d8a82;text-align:center}
+.stats b{display:block;font:750 17px/1.2 var(--body);color:#fff}
+.pctl{display:flex;gap:8px}
+.pctl button{flex:1;padding:14px;font-size:16px;border-radius:14px;background:#2f2d2a;color:#f4f2ec}
+.pctl button.main{background:var(--acc-2);color:#06201d;flex:1.6}
+.paused{position:absolute;inset:0;background:#161514cc;display:none;place-items:center;font:800 34px var(--body);border-radius:20px}
+#player.pz .paused{display:grid}
+@media (orientation:landscape) and (max-height:560px){
+  .pmain{flex-direction:row}.now svg{max-height:none}.next{grid-template-columns:1fr;width:220px;justify-items:center;text-align:center;align-content:center}
+  .next svg{width:120px;height:120px}.counts{margin-top:4px}.mname{font-size:26px}}
+/* done */
+.done h3{font:800 24px var(--body);margin:0}
+</style>
+<link rel="stylesheet" href="tr-theme.css?v=20261020">
+</head><body class="tr-hl">
+<header><div class="hin">
+  <a class="backlink" href="health.html">← Health Studio</a>
+  <h1>Beat Workout</h1>
+</div></header>
+<main class="wrap" id="setup"></main>
+
+<section id="player" aria-label="Workout player">
+  <div class="ptop"><span><span class="phase" id="pPhase">Warm-up</span><br><b id="pEl">0:00</b> <span id="pTot"></span></span><span style="text-align:right"><span id="pBpm"></span><br><b id="pLeft">0:00</b> left</span></div>
+  <div class="prog" id="pProg"><i id="pBar"></i></div>
+  <div class="pmain">
+    <div class="now"><span class="tag">Now</span><span class="view" id="pView"></span>
+      <svg id="figNow" viewBox="0 0 240 250" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="mname" id="pName"></div><div class="mcue" id="pCue"></div>
+      <div class="counts" id="pCounts"></div>
+      <div class="mleft"><span id="pMl">0:00</span><div class="prog"><i id="pMb"></i></div><span id="pMn"></span></div>
+      <div class="paused">Paused</div></div>
+    <div class="next" id="pNext"><svg id="figNext" viewBox="0 0 240 250"></svg><div><div class="tag" style="color:#8d8a82">Coming next</div><div class="nn" id="nName"></div><div class="ns" id="nSub"></div></div><div class="cd" id="nCd"></div></div>
+  </div>
+  <div class="stats"><div><b id="sK">0</b>kcal</div><div><b id="sS">0</b>steps</div><div><b id="sD">0.00</b>km walked</div><div><b id="sM">0</b>active min</div></div>
+  <div class="pctl"><button type="button" id="bEnd">End</button><button type="button" class="main" id="bPause">Pause</button><button type="button" id="bSkip">Skip ›</button></div>
+</section>
+
+<script>
+"use strict";
+/* ============================================================================
+   Beat Workout (13 Dec 2026) · part of Health Studio
+   Indoor walking-style moves done to a beat the page plays: march, step forward & back, two steps side, step-touch,
+   heel flicks, toe taps, side leg raise, step jacks, and (if jumps are on) high knees and jumping jacks.
+   - Length: 5 to 60 minutes in steps of 5. A warm-up and a cool-down at a slower beat are inside that time.
+   - The beat is made live with Web Audio (kick on every beat, hat between, clap on 2 and 4, a bass line), and the
+     figures are drawn from the same audio clock, so the picture lands on the beat. A bell marks each change of move;
+     the last 4 beats of a move count down on the "Coming next" card, and a voice can announce the next move.
+   - Every beat is one step. Calories = MET of the move × body weight × time (MET values after the Compendium of
+     Physical Activities, scaled with tempo). "km walked" = steps × step length (0.414 × height), the same rule
+     Health Studio uses for GPS walking, so it is the distance those steps would cover walking.
+   - Weight and height come from Health Studio (health-v1). Sessions are saved in "beat-workout"
+     {v:1, s:{id:{ms,date,plan,sec,bpm,kcal,steps,km,done,n}}}; synced leaf by leaf through kvsync.js.
+     Health Studio reads them and adds the km and minutes to the day's walking.
+   ============================================================================ */
+const $=id=>document.getElementById(id),KEY="beat-workout",PKEY="beat-prefs";
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ok=x=>typeof x==="number"&&isFinite(x);
+const fmt=(x,d=1)=>ok(x)?x.toLocaleString("en-IN",{minimumFractionDigits:d,maximumFractionDigits:d}):"–";
+const int=x=>ok(x)?Math.round(x).toLocaleString("en-IN"):"–";
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const today=()=>iso(new Date());
+const mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");};
+const dshort=s=>new Date(s+"T00:00:00").toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"});
+const jget=k=>{try{return JSON.parse(localStorage.getItem(k)||"null");}catch(e){return null;}};
+const jset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
+
+/* ---------- body numbers from Health Studio ---------- */
+function body(){const h=jget("health-v1")||{},S=h.settings||{},days=h.days||{};
+  const ds=Object.keys(days).filter(d=>days[d]&&ok(days[d].w)).sort();const w=ds.length?days[ds[ds.length-1]].w:null;
+  return {kg:w||70,kgKnown:!!w,height:ok(S.height)?S.height:null,step:ok(S.height)?0.414*S.height/100:0.7};}
+
+/* ---------- poses ----------
+   Angles in degrees from straight down; positive = towards screen right. Side view: the figure faces right, so
+   positive is forward and the near limbs are the right ones. Front view is a mirror: copy it like a mirror; the
+   teal limbs are your right. T = thigh, S = shin, U = upper arm, F = forearm, dx = body shift, lean = torso. */
+const Z={dx:0,lean:0,lT:0,lS:0,rT:0,rS:0,lU:0,lF:0,rU:0,rF:0};
+const P=o=>({...Z,...o});
+const SIDE0=P({lU:4,lF:22,rU:4,rF:22}),FRONT0=P({lT:-3,lS:-3,rT:3,rS:3,lU:-9,lF:-4,rU:9,rF:4});
+const fs=(o)=>P({lT:-3,lS:-3,rT:3,rS:3,lU:-9,lF:-4,rU:9,rF:4,...o});
+const CLAP={lU:-18,lF:70,rU:18,rF:-70},UP={lU:-155,lF:-170,rU:155,rF:170},OPEN={lU:-55,lF:-70,rU:55,rF:70},HIPS={lU:-38,lF:28,rU:38,rF:-28};
+const mL=(k,a)=>P({lean:3,lT:k,lS:k>80?12:-6,rU:a,rF:a+50,lU:-a*0.7,lF:-a*0.2,rT:0}),
+      mR=(k,a)=>P({lean:3,rT:k,rS:k>80?12:-6,lU:a,lF:a+50,rU:-a*0.7,rF:-a*0.2});
+const MOVES={
+  easy:{name:"Easy march",view:"side",met:3.6,cue:["<b>Right</b> knee up","Left knee up"],tip:"Lift each knee a little, swing the arms gently. Breathe easy.",poses:[mR(45,22),mL(45,22)]},
+  march:{name:"March",view:"side",met:4.5,cue:["<b>Right</b> knee up","Left knee up"],tip:"Leg up, leg down on every beat. Knees to hip-height-ish, arms swing opposite.",poses:[mR(68,38),mL(68,38)]},
+  reach:{name:"Reach & march",view:"side",met:3.5,cue:["<b>Right</b> knee, left arm up","Left knee, <b>right</b> arm up"],tip:"Slow march; reach the opposite arm high each step. Stretch tall.",
+    poses:[P({rT:40,rS:-6,lU:172,lF:178,rU:-10,rF:10}),P({lT:40,lS:-6,rU:172,rF:178,lU:-10,lF:10})]},
+  fwdback:{name:"Step forward & back",view:"side",met:4.8,cue:["<b>Right</b> foot forward","Left foot joins","<b>Right</b> foot back","Left foot joins"],tip:"One step ahead and together, one step back and together. Push the arms forward as the feet meet.",
+    poses:[P({dx:12,rT:24,rS:20,lT:-14,lS:-18,lU:30,lF:60,rU:-20,rF:0}),P({dx:26,lU:55,lF:78,rU:55,rF:78}),P({dx:12,rT:-16,rS:-22,lT:20,lS:16,rU:30,rF:60,lU:-20,lF:0}),P({lU:8,lF:20,rU:8,rF:20})]},
+  toetap:{name:"Toe taps forward",view:"side",met:4.2,cue:["<b>Right</b> toe taps forward","Together","Left toe taps forward","Together"],tip:"Tap the toe out in front and bring it back; press both arms forward on each tap.",
+    poses:[P({lean:-3,rT:30,rS:30,lT:6,lS:-4,lU:55,lF:85,rU:55,rF:85}),SIDE0,P({lean:-3,lT:30,lS:30,rT:6,rS:-4,lU:55,lF:85,rU:55,rF:85}),SIDE0]},
+  heel:{name:"Heel flicks",view:"side",met:6.0,cue:["<b>Right</b> heel up behind","Left heel up behind"],tip:"Kick each heel up towards the seat. Stay light on the standing foot, arms pump.",
+    poses:[P({lean:6,rT:-8,rS:-118,lU:38,lF:100,rU:-25,rF:55}),P({lean:6,lT:-8,lS:-118,rU:38,rF:100,lU:-25,lF:55})]},
+  high:{name:"High knees",view:"side",met:7.5,jump:6,impact:true,cue:["<b>Right</b> knee high","Left knee high"],tip:"Knees up to hip height, quick and springy. Drop back to March if you need to.",poses:[mR(92,60),mL(92,60)]},
+  touch:{name:"Step-touch",view:"front",met:4.3,cue:["Step <b>right</b>","Tap together","Step left","Tap together"],tip:"Step out to the side, bring the other foot in to tap. Open the arms out, clap in.",
+    poses:[fs({dx:12,rT:16,rS:16,lT:-16,lS:-16,...OPEN}),fs({dx:24,...CLAP}),fs({dx:12,rT:16,rS:16,lT:-16,lS:-16,...OPEN}),fs({...CLAP})]},
+  side2:{name:"Two steps side",view:"front",met:4.8,cue:["<b>Right</b>","Together","<b>Right</b> again","Clap","Left","Together","Left again","Clap"],tip:"Two side steps to your right (step, close, step, close), then two back to the left.",
+    poses:[fs({dx:-10,rT:16,rS:16,lT:-16,lS:-16,...OPEN}),fs({dx:2}),fs({dx:14,rT:16,rS:16,lT:-16,lS:-16,...OPEN}),fs({dx:26,...CLAP}),
+           fs({dx:14,rT:16,rS:16,lT:-16,lS:-16,...OPEN}),fs({dx:2}),fs({dx:-10,rT:16,rS:16,lT:-16,lS:-16,...OPEN}),fs({dx:-22,...CLAP})]},
+  legside:{name:"Side leg raise",view:"front",met:3.8,cue:["<b>Right</b> leg out to the side","Down","Left leg out to the side","Down"],tip:"Hands on hips, stand tall, lift one straight leg out to the side and lower it.",
+    poses:[fs({lean:-5,rT:36,rS:36,lT:-2,lS:-2,...HIPS}),fs(HIPS),fs({lean:5,lT:-36,lS:-36,rT:2,rS:2,...HIPS}),fs(HIPS)]},
+  stepjack:{name:"Step jacks",view:"front",met:5.0,cue:["<b>Right</b> foot out, arms up","In, arms down","Left foot out, arms up","In, arms down"],tip:"A jumping jack without the jump: step one foot out as the arms sweep up, then in.",
+    poses:[fs({rT:24,rS:24,...UP}),FRONT0,fs({lT:-24,lS:-24,...UP}),FRONT0]},
+  jack:{name:"Jumping jacks",view:"front",met:8.0,jump:16,impact:true,cue:["Out, arms up","In, arms down"],tip:"Jump the feet apart as the arms go up, jump back in. Land softly on the balls of the feet.",
+    poses:[fs({lT:-20,lS:-20,rT:20,rS:20,lU:-160,lF:-176,rU:160,rF:176}),FRONT0]},
+};
+const MAIN=["march","fwdback","side2","heel","touch","high","toetap","stepjack","legside","jack"];
+const NOJUMP_SWAP={high:"march",jack:"stepjack"};
+/* MET scales with tempo (beats a minute) around 120, never below 2.5 */
+const metAt=(m,bpm)=>Math.max(2.5,MOVES[m].met*Math.pow(bpm/120,1.1));
+
+/* ---------- stick figure ---------- */
+const L={th:50,sh:48,to:62,ne:6,hd:15,up:34,fo:32};
+const rad=a=>a*Math.PI/180;
+function lerp(a,b,t){const o={};for(const k in Z)o[k]=a[k]+(b[k]-a[k])*t;return o;}
+const ease=t=>t*t*(3-2*t);
+function Fig(svg,small){
+  const ns="http://www.w3.org/2000/svg",mk=(t,a)=>{const e=document.createElementNS(ns,t);for(const k in a)e.setAttribute(k,a[k]);svg.appendChild(e);return e;};
+  svg.innerHTML="";
+  const lightC=small?"#7a776f":"#9b978d",mainC=small?"#cfccc3":"#f4f2ec",accC="#14b8a6",W=small?9:8;
+  const ground=mk("ellipse",{cx:120,cy:240,rx:86,ry:6,fill:"#ffffff12"});
+  const line=(c,w)=>mk("line",{stroke:c,"stroke-width":w||W,"stroke-linecap":"round"});
+  /* draw order is set per view: far limbs first */
+  const parts={lT:line(lightC),lS:line(lightC),lFt:line(lightC,W-2),lU:line(lightC,W-1),lF:line(lightC,W-1)};
+  const torso=line(mainC,W+3),neck=line(mainC,W);
+  const head=mk("circle",{r:L.hd,fill:mainC});
+  const r={rT:line(accC),rS:line(accC),rFt:line(accC,W-2),rU:line(accC,W-1),rF:line(accC,W-1)};
+  const setL=(e,a,b)=>{e.setAttribute("x1",a[0].toFixed(1));e.setAttribute("y1",a[1].toFixed(1));e.setAttribute("x2",b[0].toFixed(1));e.setAttribute("y2",b[1].toFixed(1));};
+  const go=(p0,a,l)=>[p0[0]+Math.sin(rad(a))*l,p0[1]+Math.cos(rad(a))*l];
+  let lastView="";
+  return function draw(p,view,lift){
+    if(view!==lastView){lastView=view;
+      /* front view: both legs in front of the torso? keep torso behind arms; side: right (near) limbs on top */
+      if(view==="front"){[parts.lT,parts.lS,parts.lFt,r.rT,r.rS,r.rFt,torso,neck,head,parts.lU,parts.lF,r.rU,r.rF].forEach(e=>svg.appendChild(e));
+        parts.lT.setAttribute("stroke",mainC);parts.lS.setAttribute("stroke",mainC);parts.lFt.setAttribute("stroke",mainC);parts.lU.setAttribute("stroke",mainC);parts.lF.setAttribute("stroke",mainC);}
+      else{[parts.lU,parts.lF,parts.lT,parts.lS,parts.lFt,torso,neck,head,r.rT,r.rS,r.rFt,r.rU,r.rF].forEach(e=>svg.appendChild(e));
+        [parts.lT,parts.lS,parts.lFt,parts.lU,parts.lF].forEach(e=>e.setAttribute("stroke",lightC));}}
+    const front=view==="front",hipOff=front?9:0,shOff=front?17:0;
+    /* hip height so the lowest foot stands on the ground */
+    const fy=(t,s)=>Math.cos(rad(t))*L.th+Math.cos(rad(s))*L.sh;
+    const low=Math.max(fy(p.lT,p.lS),fy(p.rT,p.rS));
+    const cx=120+p.dx-(front?0:14),hy=236-low-(lift||0);
+    const hipL=[cx-hipOff,hy],hipR=[cx+hipOff,hy];
+    const kL=go(hipL,p.lT,L.th),aL=go(kL,p.lS,L.sh),kR=go(hipR,p.rT,L.th),aR=go(kR,p.rS,L.sh);
+    setL(parts.lT,hipL,kL);setL(parts.lS,kL,aL);setL(r.rT,hipR,kR);setL(r.rS,kR,aR);
+    if(front){setL(parts.lFt,aL,[aL[0]-9,aL[1]+2]);setL(r.rFt,aR,[aR[0]+9,aR[1]+2]);}
+    else{const ft=(a,s)=>[a[0]+Math.cos(rad(s))*13,a[1]-Math.sin(rad(s))*13];setL(parts.lFt,aL,ft(aL,p.lS));setL(r.rFt,aR,ft(aR,p.rS));}
+    const sh=[cx+Math.sin(rad(p.lean))*L.to,hy-Math.cos(rad(p.lean))*L.to];
+    setL(torso,[cx,hy],sh);
+    const nk=[sh[0]+Math.sin(rad(p.lean))*L.ne,sh[1]-Math.cos(rad(p.lean))*L.ne];setL(neck,sh,nk);
+    head.setAttribute("cx",(nk[0]+Math.sin(rad(p.lean))*L.hd).toFixed(1));head.setAttribute("cy",(nk[1]-Math.cos(rad(p.lean))*L.hd).toFixed(1));
+    const sL=[sh[0]-shOff,sh[1]+4],sR=[sh[0]+shOff,sh[1]+4];
+    const eL=go(sL,p.lU,L.up),hL=go(eL,p.lF,L.fo),eR=go(sR,p.rU,L.up),hR=go(eR,p.rF,L.fo);
+    setL(parts.lU,sL,eL);setL(parts.lF,eL,hL);setL(r.rU,sR,eR);setL(r.rF,eR,hR);
+    ground.setAttribute("cx",String(120+p.dx*0.6));};}
+
+/* ---------- prefs, log ---------- */
+const PACES=[["easy","Easy",100],["brisk","Brisk",116],["fast","Fast",132]];
+const DURS=[5,10,15,20,25,30,40,45,60];
+function prefs(){return {dur:15,pace:"brisk",adj:0,jumps:true,voice:true,sound:"groove",vol:0.8,...(jget(PKEY)||{})};}
+function setPrefs(p){jset(PKEY,{...prefs(),...p});}
+function log(){const o=jget(KEY);return o&&o.s?o:{v:1,s:{}};}
+function addSession(rec){const o=log();o.s[rec.id]=rec;jset(KEY,o);}
+function delSession(id){const o=log();delete o.s[id];jset(KEY,o);}
+
+/* ---------- programme ----------
+   Built as segments of whole 8-counts. Warm-up and cool-down are ~12% of the time each (45 s to 3 min) at a
+   slower beat; the middle cycles through the moves, 64 beats each (about half a minute). */
+function build(pr){
+  const bpm=(PACES.find(p=>p[0]===pr.pace)||PACES[1])[2]+(pr.adj||0),wb=Math.max(84,bpm-16),cb=Math.max(80,bpm-22);
+  const total=pr.dur*60,wu=Math.min(180,Math.max(45,total*0.12)),cd=wu;
+  const segs=[];const q8=(sec,b)=>Math.max(8,Math.round(sec*b/60/8)*8);
+  const add=(m,beats,b,ph)=>segs.push({m,beats,bpm:b,ph});
+  /* warm-up: easy march then step-touch */
+  const wB=q8(wu,wb);add("easy",Math.ceil(wB/16)*8,wb,"Warm-up");add("touch",Math.max(8,wB-Math.ceil(wB/16)*8),wb,"Warm-up");
+  let mainSec=total-wu-cd,list=MAIN.map(m=>pr.jumps?m:(NOJUMP_SWAP[m]||m)),i=0,mB=q8(mainSec,bpm);
+  const seg=64;while(mB>0){const b=mB<seg+32?mB:seg;let m=list[i%list.length];if(segs.length&&segs[segs.length-1].m===m)m=list[++i%list.length];add(m,b,bpm,"Workout");mB-=b;i++;}
+  const cB=q8(cd,cb);add("reach",Math.ceil(cB/16)*8,cb,"Cool-down");add("easy",Math.max(8,cB-Math.ceil(cB/16)*8),cb,"Cool-down");
+  /* beat timeline */
+  const T=[],SI=[];let t=0;segs.forEach((s,k)=>{s.start=T.length;s.t0=t;for(let j=0;j<s.beats;j++){T.push(t);SI.push(k);t+=60/s.bpm;}s.end=T.length;s.t1=t;});
+  T.push(t);
+  return {bpm,segs,T,SI,len:t};}
+function estimate(pl,B){let kcal=0,steps=0;pl.segs.forEach(s=>{const d=s.beats*60/s.bpm;kcal+=metAt(s.m,s.bpm)*B.kg*d/3600;steps+=s.beats;});return {kcal,steps,km:steps*B.step/1000};}
+
+/* ---------- setup page ---------- */
+let previewRAF=0;
+function render(){
+  const pr=prefs(),B=body(),pl=build(pr),E=estimate(pl,B),lg=log(),T=today();
+  const dur=DURS.map(d=>`<button type="button" class="chip${pr.dur===d?" on":""}" data-dur="${d}">${d} min</button>`).join("");
+  const pace=PACES.map(([k,l,b])=>`<button type="button" class="chip${pr.pace===k?" on":""}" data-pace="${k}">${l}<small>${b+(pr.pace===k?pr.adj:0)} bpm</small></button>`).join("");
+  /* programme, grouped by phase, same move merged within a phase */
+  /* each move listed once per phase, with its total time and how many rounds it comes round */
+  let rows="",ph="";const grp=[];pl.segs.forEach(s=>{const g=grp.find(x=>x.m===s.m&&x.ph===s.ph);if(g){g.sec+=s.beats*60/s.bpm;g.n++;}else grp.push({m:s.m,ph:s.ph,sec:s.beats*60/s.bpm,bpm:s.bpm,n:1});});
+  grp.forEach((g,k)=>{if(g.ph!==ph){ph=g.ph;rows+=`<div class="ph">${ph} · ${g.bpm} bpm</div>`;}
+    rows+=`<button type="button" class="pl" data-m="${g.m}"><svg viewBox="0 0 240 250" data-fig="${g.m}"></svg><div><b>${esc(MOVES[g.m].name)}</b><span>${esc(MOVES[g.m].tip)}</span></div><em>${mmss(g.sec)}${g.n>1?"<br>× "+g.n:""}</em></button>`;});
+  /* history */
+  const ss=Object.values(lg.s).filter(r=>r&&r.date).sort((a,b)=>b.ms-a.ms);
+  const wk=ss.filter(r=>(new Date(T)-new Date(r.date))/864e5<7);
+  const sum=a=>a.reduce((x,r)=>({n:x.n+1,sec:x.sec+(r.sec||0),kcal:x.kcal+(r.kcal||0),km:x.km+(r.km||0)}),{n:0,sec:0,kcal:0,km:0});
+  const tw=sum(wk),td=sum(ss.filter(r=>r.date===T));
+  const hist=ss.slice(0,15).map(r=>`<tr><td>${dshort(r.date)}${r.done?"":' <span class="muted" style="font-size:12px">ended early</span>'}</td><td>${mmss(r.sec)}</td><td>${int(r.kcal)}</td><td>${fmt(r.km,2)}</td><td><button type="button" data-del="${esc(r.id)}" aria-label="Delete">×</button></td></tr>`).join("");
+  $("setup").innerHTML=`
+  <section class="card"><h2>New workout <small>${pl.segs.length} moves to the beat</small></h2>
+    <div class="lbl">How long</div><div class="chips" id="cDur">${dur}</div>
+    <div class="lbl">Pace</div><div class="row"><div class="chips" id="cPace">${pace}</div><span class="row" style="gap:4px"><button type="button" class="plain" id="bSlow" aria-label="Slower">−</button><button type="button" class="plain" id="bFast" aria-label="Faster">+</button></span></div>
+    <div class="lbl">Options</div>
+    <div class="row" style="gap:16px"><label class="tog"><input type="checkbox" id="oJ"${pr.jumps?" checked":""}>Jumps (high knees, jumping jacks)</label><label class="tog"><input type="checkbox" id="oV"${pr.voice?" checked":""}>Voice calls next move</label>
+      <label class="tog"><input type="checkbox" id="oS"${pr.sound==="click"?" checked":""}>Plain click instead of music</label></div>
+    <div class="est"><div><b>${pr.dur}</b>minutes</div><div><b>~${int(E.kcal)}</b>kcal</div><div><b>~${int(E.steps)}</b>steps</div><div><b>~${fmt(E.km,1)}</b>km walked</div></div>
+    ${B.kgKnown?"":`<div class="note">No weight in Health Studio yet, so calories use 70 kg. Log your weight there for a truer count.</div>`}
+    <button type="button" class="go" id="bGo">▶ Start ${pr.dur}-minute workout</button>
+    <p class="small muted" style="margin-top:8px">Keep the phone where you can see it, volume up. The screen stays on while you work out.</p></section>
+  <section class="card"><h2>What you'll do <small>tap a move to watch it</small></h2><div class="plan">${rows}</div></section>
+  <section class="card"><h2>Your workouts <small>${tw.n?`last 7 days: ${tw.n} · ${int(tw.sec/60)} min · ${int(tw.kcal)} kcal · ${fmt(tw.km,1)} km`:"also shown in Health Studio"}</small></h2>
+    ${td.n?`<p class="small" style="margin-bottom:6px"><b>Today:</b> ${int(td.sec/60)} min · ${int(td.kcal)} kcal · ${fmt(td.km,2)} km</p>`:""}
+    ${hist?`<table><tr><th>Day</th><th>Time</th><th>kcal</th><th>km</th><th></th></tr>${hist}</table>`:`<div class="empty">No workouts yet. Your first one will show here and in Health Studio.</div>`}</section>
+  <section class="card"><h2>How the numbers are worked out</h2><p class="src">
+    <b>Calories</b> = MET of each move × your weight (${fmt(B.kg,1)} kg${B.kgKnown?", latest in Health Studio":", assumed"}) × time. MET values follow the Compendium of Physical Activities (marching about 4.5, low-impact aerobics about 5, jumping jacks about 8) and rise with a faster beat. Like a fitness watch, this counts the energy of the whole time moving, resting energy included; treat it as an estimate within about 20%.<br>
+    <b>Steps</b>: every beat is one step. <b>km walked</b> = steps × your step length (${B.height?"0.414 × "+int(B.height)+" cm = "+fmt(B.step*100,0)+" cm":"70 cm; add your height in Health Studio"}), the same rule Health Studio uses for GPS walking, so it is the distance those steps would cover outdoors.<br>
+    The figure is drawn from the beat itself, so it moves exactly in time. Teal limbs are your <b>right</b> side; front views are a mirror, so step the way the figure steps. Stop and rest if you feel dizzy, breathless beyond talking, or have chest pain.</p></section>`;
+  wireSetup(pl,B);startPreview();}
+function wireSetup(pl,B){
+  const p=prefs();
+  $("cDur").onclick=e=>{const b=e.target.closest("[data-dur]");if(!b)return;setPrefs({dur:Number(b.dataset.dur)});render();};
+  $("cPace").onclick=e=>{const b=e.target.closest("[data-pace]");if(!b)return;setPrefs({pace:b.dataset.pace,adj:0});render();};
+  $("bSlow").onclick=()=>{setPrefs({adj:Math.max(-20,p.adj-4)});render();};
+  $("bFast").onclick=()=>{setPrefs({adj:Math.min(24,p.adj+4)});render();};
+  $("oJ").onchange=e=>{setPrefs({jumps:e.target.checked});render();};
+  $("oV").onchange=e=>setPrefs({voice:e.target.checked});
+  $("oS").onchange=e=>setPrefs({sound:e.target.checked?"click":"groove"});
+  $("bGo").onclick=()=>start();
+  document.querySelectorAll(".pl").forEach(b=>b.onclick=()=>moveSheet(b.dataset.m,pl.bpm));
+  document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{if(confirm("Delete this workout from the log?")){delSession(b.dataset.del);render();}});}
+/* little animated figures in the plan list, silent, at the chosen tempo */
+let previews=[];
+function startPreview(){cancelAnimationFrame(previewRAF);const bpm=build(prefs()).bpm;
+  previews=[...document.querySelectorAll("[data-fig]")].map(s=>({m:s.dataset.fig,d:Fig(s,true)}));
+  const t0=performance.now();
+  const loop=now=>{const b=Math.max(0,(now-t0)/1000*bpm/60);previews.forEach(v=>{const M=MOVES[v.m],n=M.poses.length,k=Math.floor(b),ph=b-k;
+      const lift=M.jump?Math.sin(Math.PI*ph)*M.jump:0;v.d(lerp(M.poses[k%n],M.poses[(k+1)%n],ease(ph)),M.view,lift);});
+    if(!$("player").classList.contains("on"))previewRAF=requestAnimationFrame(loop);};
+  previewRAF=requestAnimationFrame(loop);}
+function moveSheet(m,bpm){const M=MOVES[m],s=document.createElement("div");s.className="scrim";
+  s.innerHTML=`<div class="sheet" role="dialog"><h3>${esc(M.name)}</h3><p class="small muted">${M.view==="front"?"Front view, a mirror: step the way the figure steps.":"Side view: the figure faces right."} Teal = your right.</p>
+   <svg class="big" viewBox="0 0 240 250"></svg><p class="small">${esc(M.tip)}</p><p class="small muted" style="margin-top:6px">${M.cue.map(c=>c.replace(/<\/?b>/g,"")).join(" · ")}</p>
+   <div class="acts"><button type="button" class="plain" id="xC">Close</button></div></div>`;
+  document.body.appendChild(s);const d=Fig(s.querySelector("svg"),false),t0=performance.now();let raf=0;
+  const loop=now=>{const b=Math.max(0,(now-t0)/1000*bpm/60),n=M.poses.length,k=Math.floor(b),ph=b-k;d(lerp(M.poses[k%n],M.poses[(k+1)%n],ease(ph)),M.view,M.jump?Math.sin(Math.PI*ph)*M.jump:0);raf=requestAnimationFrame(loop);};
+  raf=requestAnimationFrame(loop);
+  const close=()=>{cancelAnimationFrame(raf);s.remove();};s.querySelector("#xC").onclick=close;s.onclick=e=>{if(e.target===s)close();};}
+
+/* ---------- audio ---------- */
+let ctx=null,master=null,noise=null;
+function audioInit(vol){if(!ctx){const AC=window.AudioContext||window.webkitAudioContext;ctx=new AC();master=ctx.createGain();master.connect(ctx.destination);
+    const n=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate),d=n.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;noise=n;}
+  master.gain.value=vol;}
+function env(g,t,a,peak,dec){g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+a);g.gain.exponentialRampToValueAtTime(0.0001,t+a+dec);}
+function kick(t,v){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(140,t);o.frequency.exponentialRampToValueAtTime(45,t+0.14);env(g,t,0.003,v,0.22);o.connect(g).connect(master);o.start(t);o.stop(t+0.3);}
+function hiss(t,v,dec,hp){const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=noise;f.type="highpass";f.frequency.value=hp;env(g,t,0.002,v,dec);s.connect(f).connect(g).connect(master);s.start(t,Math.random()*0.5);s.stop(t+dec+0.05);}
+function tone(t,freq,v,dec,type){const o=ctx.createOscillator(),g=ctx.createGain(),f=ctx.createBiquadFilter();o.type=type||"sine";o.frequency.value=freq;f.type="lowpass";f.frequency.value=type==="sawtooth"?900:6000;env(g,t,0.005,v,dec);o.connect(f).connect(g).connect(master);o.start(t);o.stop(t+dec+0.05);}
+/* 4-bar loop: Am F C G (bass roots) */
+const ROOTS=[110,87.31,130.81,98];
+function beatSound(i,t,dur,sound,firstOfSeg,left){
+  if(sound==="click"){tone(t,i%4===0?1500:1000,0.5,0.05,"square");}
+  else{kick(t,0.9);hiss(t+dur/2,0.18,0.05,7000);if(i%2===1)hiss(t,0.35,0.12,1500);
+    const root=ROOTS[Math.floor(i/4)%4];tone(t+dur/2,root,0.32,dur*0.42,"sawtooth");if(i%4===3)tone(t+dur*0.75,root*2,0.18,dur*0.2,"sawtooth");}
+  if(firstOfSeg){[880,1108.7,1318.5].forEach((f,k)=>tone(t+k*0.012,f,0.22,0.9));}
+  else if(left<=4&&left>=1)tone(t,left===1?1760:1320,0.28,0.09,"triangle");}
+
+/* ---------- player ---------- */
+let R=null;
+async function start(){
+  const pr=prefs(),B=body(),pl=build(pr);cancelAnimationFrame(previewRAF);
+  audioInit(pr.vol);try{await ctx.resume();}catch(e){}
+  R={pr,B,pl,t0:ctx.currentTime+1.2,shift:0,next:0,cnt:0,kcal:0,steps:0,sec:0,ended:false,paused:false,spoken:{},startedMs:Date.now(),skipped:0};
+  $("player").classList.add("on");$("player").classList.remove("pz");$("bPause").textContent="Pause";
+  R.fNow=Fig($("figNow"),false);R.fNext=Fig($("figNext"),true);
+  $("pTot").textContent="of "+mmss(pl.len);
+  const p=$("pProg");p.querySelectorAll("s").forEach(e=>e.remove());let ph="";pl.segs.forEach(s=>{if(s.ph!==ph){ph=s.ph;if(s.t0>0){const e=document.createElement("s");e.style.left=(s.t0/pl.len*100)+"%";p.appendChild(e);}}});
+  wake(true);if(pr.voice)say("Warm up. "+MOVES[pl.segs[0].m].name);
+  R.timer=setInterval(schedule,25);schedule();R.raf=requestAnimationFrame(frame);}
+const bt=i=>R.t0+R.pl.T[i]-R.shift;
+function schedule(){if(!R||R.ended||R.paused)return;const pl=R.pl,ahead=ctx.currentTime+0.15;
+  while(R.next<pl.SI.length&&bt(R.next)<ahead){const i=R.next,sg=pl.segs[pl.SI[i]],t=Math.max(bt(i),ctx.currentTime);
+    beatSound(i,t,60/sg.bpm,R.pr.sound,i===sg.start&&i>0,sg.end-i);
+    /* voice: next move 8 beats before the change; phase names at the change */
+    if(R.pr.voice){const nx=pl.segs[pl.SI[i]+1];const delay=Math.max(0,(t-ctx.currentTime)*1000);
+      if(nx&&i===sg.end-8&&!R.spoken["n"+i]){R.spoken["n"+i]=1;setTimeout(()=>say((nx.ph!==sg.ph?nx.ph+" next. ":"Next, ")+MOVES[nx.m].name),delay);}
+      const left=pl.len-pl.T[i];if(left<=60&&left+60/sg.bpm>60&&!R.spoken.m1){R.spoken.m1=1;setTimeout(()=>say("Last minute"),delay+300);}}
+    R.next++;}}
+function say(t){try{if(!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(t);u.lang="en-IN";u.rate=1.05;u.volume=1;speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}}
+let wl=null;async function wake(on){try{if(on&&navigator.wakeLock){wl=await navigator.wakeLock.request("screen");}else if(!on&&wl){await wl.release();wl=null;}}catch(e){}}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&R&&!R.ended)wake(true);});
+function keyPose(i){const pl=R.pl,k=pl.SI[Math.min(i,pl.SI.length-1)],sg=pl.segs[k],M=MOVES[sg.m];
+  if(i>=pl.SI.length)return {p:M.view==="front"?FRONT0:SIDE0,view:M.view};
+  const prev=pl.segs[k-1];
+  if(i===sg.start&&prev&&MOVES[prev.m].view!==M.view)return {p:M.view==="front"?FRONT0:SIDE0,view:M.view};
+  return {p:M.poses[(i-sg.start)%M.poses.length],view:M.view};}
+function frame(){if(!R||R.ended)return;R.raf=requestAnimationFrame(frame);
+  const pl=R.pl,now=ctx.currentTime;
+  /* count beats that have passed */
+  while(R.cnt<pl.SI.length&&bt(R.cnt)<=now){const sg=pl.segs[pl.SI[R.cnt]],d=60/sg.bpm;R.kcal+=metAt(sg.m,sg.bpm)*R.B.kg*d/3600;R.steps++;R.sec+=d;R.cnt++;}
+  if(R.cnt>=pl.SI.length&&now>=bt(pl.SI.length-1)+60/pl.segs[pl.segs.length-1].bpm){finish(true);return;}
+  const pos=now-R.t0+R.shift;let i=R.cnt-1;
+  if(i<0){/* count-in before the first beat */drawStatic(0,now);return;}
+  const sg=pl.segs[pl.SI[i]],M=MOVES[sg.m],ph=Math.min(1,Math.max(0,(pos-pl.T[i])/(pl.T[i+1]-pl.T[i])));
+  const A=keyPose(i);let Bp=keyPose(i+1);if(Bp.view!==A.view)Bp={p:A.view==="front"?FRONT0:SIDE0,view:A.view};
+  const lift=M.jump&&MOVES[pl.segs[pl.SI[Math.min(i+1,pl.SI.length-1)]].m].jump?Math.sin(Math.PI*ph)*M.jump:0;
+  R.fNow(lerp(A.p,Bp.p,ease(ph)),A.view,lift);
+  ui(i,sg,M,pos,ph);}
+function drawStatic(i,now){const sg=R.pl.segs[0],M=MOVES[sg.m];R.fNow(M.view==="front"?FRONT0:SIDE0,M.view,0);
+  const left=Math.ceil(R.t0-now);$("pName").textContent=M.name;$("pCue").textContent="Get ready… "+Math.max(1,left);$("pPhase").textContent=sg.ph;
+  nextCard(R.pl.segs[0],0,null);$("pCounts").innerHTML="";}
+function ui(i,sg,M,pos,ph){
+  const pl=R.pl,k=pl.SI[i],inSeg=i-sg.start,n=M.cue.length;
+  $("pPhase").textContent=sg.ph;$("pBpm").textContent=sg.bpm+" bpm";
+  $("pEl").textContent=mmss(R.sec);$("pLeft").textContent=mmss(pl.len-pos);$("pBar").style.width=Math.min(100,pos/pl.len*100)+"%";
+  $("pName").textContent=M.name;$("pCue").innerHTML=M.cue[inSeg%n];$("pView").textContent=M.view==="front"?"mirror view":"side view";
+  const c=$("pCounts");if(c.dataset.k!==String(k)){c.dataset.k=String(k);c.innerHTML=Array.from({length:8},(_,j)=>`<i>${j+1}</i>`).join("");}
+  const on=inSeg%8;[...c.children].forEach((e,j)=>e.classList.toggle("on",j===on&&ph<0.55));
+  const segLeft=sg.t1-pos;$("pMl").textContent=mmss(segLeft);$("pMb").style.width=(100-(segLeft/(sg.t1-sg.t0))*100)+"%";$("pMn").textContent=(k+1)+" of "+pl.segs.length;
+  const nx=pl.segs[k+1];nextCard(nx,segLeft,sg.end-i);
+  $("sK").textContent=int(R.kcal);$("sS").textContent=int(R.steps);$("sD").textContent=fmt(R.steps*R.B.step/1000,2);$("sM").textContent=int(R.sec/60);
+  if(nx){const NM=MOVES[nx.m],b=Math.max(0,pos*nx.bpm/60),kk=Math.floor(b),pp=b-kk,np=NM.poses.length;
+    R.fNext(lerp(NM.poses[kk%np],NM.poses[(kk+1)%np],ease(pp)),NM.view,NM.jump?Math.sin(Math.PI*pp)*NM.jump*0.6:0);}}
+function nextCard(nx,segLeft,beatsLeft){
+  const el=$("pNext");
+  if(!nx){$("nName").textContent="Finish";$("nSub").textContent="Workout done after this move";$("nCd").textContent=beatsLeft!==null&&beatsLeft<=4?String(beatsLeft):"";el.classList.toggle("soon",beatsLeft!==null&&beatsLeft<=8);return;}
+  const NM=MOVES[nx.m];$("nName").textContent=NM.name;
+  $("nSub").textContent=(R.pl.segs[R.pl.segs.indexOf(nx)-1]||{}).ph!==nx.ph?nx.ph+" · "+nx.bpm+" bpm":"in "+mmss(segLeft);
+  const soon=beatsLeft!==null&&beatsLeft<=8;el.classList.toggle("soon",soon);$("nCd").textContent=soon&&beatsLeft<=4?String(beatsLeft):"";}
+async function pause(){if(!R||R.ended)return;
+  if(!R.paused){R.paused=true;try{await ctx.suspend();}catch(e){}try{speechSynthesis.cancel();}catch(e){}$("player").classList.add("pz");$("bPause").textContent="Resume";}
+  else{R.paused=false;try{await ctx.resume();}catch(e){}$("player").classList.remove("pz");$("bPause").textContent="Pause";}}
+function skip(){if(!R||R.ended||R.paused)return;const pl=R.pl,i=Math.max(0,R.cnt-1),k=pl.SI[i],nx=pl.segs[k+1];if(!nx){finish(true);return;}
+  /* jump the clock so the next move starts in a moment; skipped beats are not counted */
+  const now=ctx.currentTime;R.shift=R.t0+pl.T[nx.start]-(now+0.25);R.next=nx.start;R.cnt=nx.start;R.skipped++;if(R.pr.voice)say(MOVES[nx.m].name);}
+function finish(done){if(!R||R.ended)return;R.ended=true;clearInterval(R.timer);cancelAnimationFrame(R.raf);wake(false);try{speechSynthesis.cancel();}catch(e){}
+  if(done&&R.pr.voice)say("Well done. Workout complete.");
+  const km=R.steps*R.B.step/1000,rec={id:"b"+R.startedMs.toString(36),ms:R.startedMs,date:iso(new Date(R.startedMs)),plan:R.pr.dur,sec:Math.round(R.sec),bpm:R.pl.bpm,
+    kcal:Math.round(R.kcal*10)/10,steps:R.steps,km:Math.round(km*1000)/1000,done:!!done&&R.skipped===0,n:R.pl.segs.length,t:Date.now()};
+  const saved=R.sec>=60;if(saved)addSession(rec);
+  setTimeout(()=>{try{if(ctx)ctx.suspend();}catch(e){}},done?1500:0);
+  $("player").classList.remove("on","pz");
+  const s=document.createElement("div");s.className="scrim";
+  s.innerHTML=`<div class="sheet done" role="dialog"><h3>${done?"Workout done":"Ended early"}</h3><p class="small muted">${R.pr.dur}-minute plan · ${R.pl.bpm} bpm${R.skipped?" · "+R.skipped+" move"+(R.skipped>1?"s":"")+" skipped":""}</p>
+    <div class="est"><div><b>${mmss(R.sec)}</b>active</div><div><b>${int(R.kcal)}</b>kcal</div><div><b>${int(R.steps)}</b>steps</div><div><b>${fmt(km,2)}</b>km walked</div></div>
+    <p class="small" style="margin-top:12px">${saved?"Saved. It counts in Health Studio's walking for today.":"Under a minute, so nothing was saved."}</p>
+    <div class="acts"><button type="button" id="dH">Open Health Studio</button><button type="button" class="plain" id="dC">Close</button></div></div>`;
+  document.body.appendChild(s);s.querySelector("#dC").onclick=()=>{s.remove();render();};s.querySelector("#dH").onclick=()=>{location.href="health.html";};
+  R=null;render();}
+$("bPause").onclick=pause;$("bSkip").onclick=skip;
+$("bEnd").onclick=()=>{if(!R)return;const wasPaused=R.paused;if(!wasPaused)pause();
+  if(confirm("End the workout now?"+(R.sec>=60?" What you've done so far is saved.":" Under a minute is not saved."))){if(R.paused){R.paused=false;}finish(false);}else if(!wasPaused)pause();};
+render();
+</script>
+</body></html>

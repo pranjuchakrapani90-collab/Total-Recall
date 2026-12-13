@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'"><script src="pos-guard.js"></script><script src="kvsync.js?v=20261211a" data-reload="health-range"></script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1c1b19">
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'"><script src="pos-guard.js"></script><script src="kvsync.js?v=20261213a" data-reload="health-range,beat-workout"></script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1c1b19">
 <title>Health Studio · Pranju OS</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
@@ -112,7 +112,9 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--soft)}
 .rd{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--soft);font-size:14px}
 .rd:first-child{border-top:0}.rd small{color:var(--muted)}
 .rd button{background:none;color:var(--faint);padding:4px 8px;font-size:15px}
-.src{font-size:12px;color:var(--muted);line-height:1.5}.src a{color:var(--muted)}
+.src{font-size:12px;color:var(--muted);line-height:1.5}
+.beatgo{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:12px 14px;border-radius:14px;background:#1c1b19;color:#fff;text-decoration:none}
+.beatgo b{display:block;font:700 15px var(--body)}.beatgo small{font-size:12.5px;color:#cfcdc6}.beatgo i{font-style:normal;font-size:22px;color:#14b8a6}.src a{color:var(--muted)}
 </style>
 <link rel="stylesheet" href="tr-theme.css?v=20261020">
 </head><body class="tr-hl">
@@ -132,6 +134,8 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--soft)}
 /* ============================================================================
    Health Studio (14 Nov 2026; before that this page was "Weight & calories")
    Four things are tracked: weight, blood pressure, pulse, and distance walked. Waist is optional, about weekly.
+   - Beat Workout (beat.html, 13 Dec 2026): indoor moves done to a beat; each session's walked-equivalent km, steps
+     and minutes are added to that day's walking here (kept in its own store "beat-workout", synced by kvsync.js).
    - Weight, BP, pulse and waist are typed in from the weighing machine, the BP machine and a tape.
    - Walking is NOT typed: it is worked out from the GPS points Travel Studio already collects (walk.js), counting
      only stretches at walking pace. Riding in a vehicle is left out.
@@ -229,19 +233,27 @@ function model(){
   const bpBy={};bp.forEach(r=>(bpBy[r.date]=bpBy[r.date]||[]).push(r));
   /* one value a day for charts and averages: that day's mean */
   const bpDays=Object.keys(bpBy).sort().map(d=>{const a=bpBy[d],P=a.filter(r=>ok(r.p));return {d,s:avg(a.filter(r=>ok(r.s)).map(r=>r.s)),di:avg(a.filter(r=>ok(r.d)).map(r=>r.d)),p:P.length?avg(P.map(r=>r.p)):null,n:a.length};});
-  const walk=Object.keys(s.walk).filter(d=>d<=T&&s.walk[d]&&!s.walk[d].none).sort().map(d=>({d,...s.walk[d]}));
-  const walkOn=d=>s.walk[d]&&!s.walk[d].none?s.walk[d]:null;
+  /* Beat Workout sessions (beat.html, 13 Dec 2026) add their walked-equivalent km, steps and minutes to the day */
+  const beat=beatDays();
+  const walkOn=d=>{const g=s.walk[d]&&!s.walk[d].none?s.walk[d]:null,b=beat[d]||null;if(!g&&!b)return null;
+    return {...(g||{}),km:(g?g.km||0:0)+(b?b.km:0),min:(g?g.min||0:0)+(b?b.min:0),steps:(g?g.steps||0:0)+(b?b.steps:0),gkm:g?g.km||0:0,gmin:g?g.min||0:0,beat:b};};
+  const walk=[...new Set([...Object.keys(s.walk),...Object.keys(beat)])].filter(d=>d<=T&&walkOn(d)).sort().map(d=>({d,...walkOn(d)}));
   const goalKm=ok(S.walkGoal)?S.walkGoal:null;
   /* a week = the 7 days ending on the given day */
   const week=end=>{const st=addDays(end,-6),inW=d=>d>=st&&d<=end,B=bp.filter(r=>inW(r.date)),W=walk.filter(r=>inW(r.d));
     return {st,end,nBp:B.length,s:avg(B.filter(r=>ok(r.s)).map(r=>r.s)),d:avg(B.filter(r=>ok(r.d)).map(r=>r.d)),p:avg(B.filter(r=>ok(r.p)).map(r=>r.p)),
-      km:W.reduce((a,r)=>a+(r.km||0),0),min:W.reduce((a,r)=>a+(r.min||0),0),wDays:W.length,met:goalKm?W.filter(r=>r.km>=goalKm).length:null,
+      km:W.reduce((a,r)=>a+(r.km||0),0),min:W.reduce((a,r)=>a+(r.min||0),0),wDays:W.length,
+      bN:W.reduce((a,r)=>a+(r.beat?r.beat.n:0),0),bMin:W.reduce((a,r)=>a+(r.beat?r.beat.min:0),0),bKcal:W.reduce((a,r)=>a+(r.beat?r.beat.kcal:0),0),met:goalKm?W.filter(r=>r.km>=goalKm).length:null,
       w0:trendOn(addDays(st,-1)),w1:trendOn(end),nW:wDays.filter(r=>inW(r.d)).length};};
   const wk=week(T),pw=week(addDays(T,-7));
   /* walking-goal streak: days in a row up to yesterday (today counts once met) */
   let streak=0;if(goalKm){let d=T;if(walkOn(d)&&walkOn(d).km>=goalKm){streak++;}d=addDays(d,-1);while(walkOn(d)&&walkOn(d).km>=goalKm){streak++;d=addDays(d,-1);}}
   const bmi=ok(cur)&&ok(S.height)?cur/Math.pow(S.height/100,2):null;
   return {s,S,T,wDays,trendOn,last,cur,waists,bp,bpBy,bpDays,walk,walkOn,goalKm,wk,pw,streak,bmi};}
+
+function beatDays(){let o=null;try{o=JSON.parse(localStorage.getItem("beat-workout")||"null");}catch(e){}const out={};
+  Object.values((o&&o.s)||{}).forEach(r=>{if(!r||!r.date||!ok(r.km))return;const d=out[r.date]=out[r.date]||{n:0,km:0,min:0,steps:0,kcal:0};
+    d.n++;d.km+=r.km;d.min+=(r.sec||0)/60;d.steps+=r.steps||0;d.kcal+=r.kcal||0;});return out;}
 
 /* ---------- views ---------- */
 let range=Number(localStorage.getItem("health-range")||30)||30;
@@ -258,10 +270,11 @@ function todayCard(M){
     tile("tW","Weight",w!==null?`${fmt(w)}<small>kg</small>`:"Tap to log",w!==null?(ok(M.cur)?"trend "+fmt(M.cur)+" kg":""):(M.last?"last "+fmt(M.last.w)+" kg on "+dshort(M.last.d):"after waking, before eating"),w===null)+
     tile("tB","Blood pressure",b?`${int(b.s)}/${int(b.d)}`:"Tap to log",b?band(bpBand(b.s,b.d))+" <span>"+clock(b.ms)+"</span>":(lastB?"last "+int(lastB.s)+"/"+int(lastB.d)+" on "+dshort(lastB.date):"after 5 minutes sitting"),!b)+
     tile("tP","Pulse",b&&ok(b.p)?`${int(b.p)}<small>a minute</small>`:"–",b&&ok(b.p)?band(pulseBand(b.p)):"comes with the BP reading",false)+
-    tile("tK","Walked",wk?`${fmt(wk.km,2)}<small>km</small>`:"–",wk?`about ${int(wk.steps)} steps · ${int(wk.min)} min`:(walkState||"from Travel Studio GPS"),false)+
+    tile("tK","Walked",wk?`${fmt(wk.km,2)}<small>km</small>`:"–",wk?(wk.beat?`${fmt(wk.gkm,1)} GPS + ${fmt(wk.beat.km,1)} beat workout`:`about ${int(wk.steps)} steps · ${int(wk.min)} min`):(walkState||"from Travel Studio GPS"),false)+
     `</div>`+(g?`<div class="meter"><i style="width:${pc}%"></i></div><div class="tot"><span>Walking goal ${fmt(g,1)} km a day</span><span>${wk&&wk.km>=g?"Done"+(M.streak>1?" · "+M.streak+" days in a row":""):pc+"%"}</span></div>`:"")+
     (veryHigh?`<div class="alert"><b>${int(b.s)}/${int(b.d)} is very high.</b> Sit quietly for 5 minutes and measure again. If it is still this high, or you have chest pain, breathlessness, a severe headache, weakness or blurred vision, get medical help now.</div>`:"")+
-    `<div class="acts" style="margin-top:12px"><button type="button" id="aB">+ BP &amp; pulse</button><button class="ghost" type="button" id="aW">+ Weight</button><button class="plain" type="button" id="aWa">+ Waist</button></div></section>`;}
+    `<div class="acts" style="margin-top:12px"><button type="button" id="aB">+ BP &amp; pulse</button><button class="ghost" type="button" id="aW">+ Weight</button><button class="plain" type="button" id="aWa">+ Waist</button></div>
+    <a class="beatgo" href="beat.html"><span><b>▶ Beat Workout</b><small>${wk&&wk.beat?`Today ${int(wk.beat.min)} min · ${int(wk.beat.kcal)} kcal · ${fmt(wk.beat.km,2)} km`:"Indoor walking moves to a beat, 5 to 60 min"}</small></span><i>›</i></a></section>`;}
 function standCard(M){
   const rows=[],wk=M.wk,S=M.S;
   if(wk.nBp>=3){const b=bpBand(Math.round(wk.s),Math.round(wk.d)),home=wk.s>=135||wk.d>=85;
@@ -274,7 +287,7 @@ function standCard(M){
   if(wa)rows.push(`<div><b>Waist · ${fmt(wa.v)} cm</b>${band(waistBand(wa.v,S.sex))}<span class="ex">Measured ${dshort(wa.d)}. For Indian ${S.sex==="f"?"women":"men"} the line is ${S.sex==="f"?80:90} cm.${diffDays(wa.d,M.T)>10?" It has been "+diffDays(wa.d,M.T)+" days; measure again.":""}</span></div>`);
   else rows.push(`<div><b>Waist</b><span class="band n">Not measured</span><span class="ex">Once a week is enough: tape around the bare waist just above the hip bones, after breathing out.</span></div>`);
   const act=wk.min>=150?{k:"g",t:"Enough"}:wk.min>=75?{k:"w",t:"Getting there"}:{k:"b",t:"Too little"};
-  rows.push(`<div><b>Walking · ${int(wk.min)} min this week</b>${wk.wDays?band(act):'<span class="band n">No GPS days</span>'}<span class="ex">${fmt(wk.km,1)} km in the last 7 days. The WHO line is 150 minutes a week of moderate activity; walking counts when it is brisk. Indoor steps are not seen by GPS.</span></div>`);
+  rows.push(`<div><b>Walking · ${int(wk.min)} min this week</b>${wk.wDays?band(act):'<span class="band n">No walking yet</span>'}<span class="ex">${fmt(wk.km,1)} km in the last 7 days${wk.bN?`, including ${wk.bN} beat workout${wk.bN>1?"s":""} (${int(wk.bMin)} min)`:""}. The WHO line is 150 minutes a week of moderate activity; brisk walking and beat workouts both count. Other indoor steps are not seen by GPS.</span></div>`);
   return `<section class="card"><h2>Where you stand <small>against adult reference bands</small></h2><div class="stand">${rows.join("")}</div></section>`;}
 function weekCard(M){
   const a=M.wk,b=M.pw,dW=x=>ok(x.w0)&&ok(x.w1)&&x.nW?sgn(x.w1-x.w0)+" kg":"–",bp=x=>x.nBp?int(x.s)+"/"+int(x.d):"–";
@@ -284,6 +297,7 @@ function weekCard(M){
    <tr><td>Weight change (trend)</td><td>${dW(a)}</td><td>${dW(b)}</td></tr>
    <tr><td>Walked</td><td>${fmt(a.km,1)} km</td><td>${fmt(b.km,1)} km</td></tr>
    <tr><td>Walking time</td><td>${int(a.min)} min</td><td>${int(b.min)} min</td></tr>
+   <tr><td>Beat workouts</td><td>${a.bN?a.bN+" · "+int(a.bMin)+" min · "+int(a.bKcal)+" kcal":"–"}</td><td>${b.bN?b.bN+" · "+int(b.bMin)+" min · "+int(b.bKcal)+" kcal":"–"}</td></tr>
    ${M.goalKm?`<tr><td>Days the ${fmt(M.goalKm,1)} km goal was met</td><td>${a.met} of 7</td><td>${b.met} of 7</td></tr>`:""}
    <tr><td>Readings logged</td><td>${a.nBp} BP · ${a.nW} weight</td><td>${b.nBp} BP · ${b.nW} weight</td></tr></table></section>`;}
 function chartCard(M){
@@ -293,7 +307,7 @@ function chartCard(M){
    <div class="rh" style="padding-left:0">Weight</div><div class="chart" id="cW"></div><div class="legend"><span><i style="width:14px;height:3px;background:var(--acc)"></i>Trend</span><span><i style="width:7px;height:7px;border-radius:50%;background:var(--faint)"></i>Weigh-in</span>${g!==null?`<span><i style="width:14px;height:0;border-top:2px dashed var(--good)"></i>Goal ${fmt(g)} kg<span id="gOff"></span></span>`:""}</div>
    <div class="rh" style="padding-left:0">Blood pressure</div><div class="chart" id="cB"></div><div class="legend"><span><i style="width:14px;height:3px;background:var(--bad)"></i>Upper</span><span><i style="width:14px;height:3px;background:var(--acc)"></i>Lower</span><span><i style="width:14px;height:0;border-top:2px dashed var(--muted)"></i>135 and 85 (home line)</span></div>
    <div class="rh" style="padding-left:0">Pulse</div><div class="chart" id="cP"></div>
-   <div class="rh" style="padding-left:0">Walking</div><div class="chart" id="cK"></div>${M.goalKm?`<div class="legend"><span><i style="width:14px;height:0;border-top:2px dashed var(--good)"></i>Goal ${fmt(M.goalKm,1)} km</span></div>`:""}</section>`;}
+   <div class="rh" style="padding-left:0">Walking</div><div class="chart" id="cK"></div><div class="legend"><span><i style="width:10px;height:10px;border-radius:2px;background:var(--acc)"></i>GPS walking</span><span><i style="width:10px;height:10px;border-radius:2px;background:var(--acc-2)"></i>Beat workout</span>${M.goalKm?`<span><i style="width:14px;height:0;border-top:2px dashed var(--good)"></i>Goal ${fmt(M.goalKm,1)} km</span>`:""}</div></section>`;}
 function recentCard(M){
   const T=M.T,rows=[];
   for(let i=0;i<21;i++){const d=addDays(T,-i),r=M.s.days[d]||{},B=M.bpBy[d]||[],k=M.walkOn(d);if(!ok(r.w)&&!ok(r.waist)&&!B.length&&!k)continue;
@@ -306,7 +320,8 @@ function footCard(){return `<section class="card"><h2>About the bands</h2><p cla
   <b>Pulse at rest:</b> 60 to 100 a minute (American Heart Association).<br>
   <b>BMI and waist:</b> for Asian Indians, normal BMI 18.5–22.9, overweight 23–24.9, obese 25 or above; waist line 90 cm for men, 80 cm for women (consensus statement, Misra et al., 2009).<br>
   <b>Activity:</b> at least 150 minutes a week of moderate activity such as brisk walking (WHO 2020).<br><br>
-  <b>Walking</b> is worked out from Travel Studio's GPS points: only stretches at walking pace (1.6 to 8 km/h) that last 90 seconds and cover 80 m count; vehicle rides and slow traffic are left out. Steps are distance divided by your step length (0.414 × height), so they are an estimate. Walking indoors, or with the phone left behind, is not seen.</p></section>`;}
+  <b>Walking</b> is worked out from Travel Studio's GPS points: only stretches at walking pace (1.6 to 8 km/h) that last 90 seconds and cover 80 m count; vehicle rides and slow traffic are left out. Steps are distance divided by your step length (0.414 × height), so they are an estimate. Walking indoors, or with the phone left behind, is not seen.<br>
+  <b>Beat workouts</b> (indoor moves to a beat) add their steps, time and distance to the day: every beat is a step, and distance is steps × the same step length, so it is what those steps would cover walking outdoors.</p></section>`;}
 
 /* ---------- charts (plain SVG; one axis each) ---------- */
 function domain(first){const T=today(),n=range?range-1:Math.max(13,diffDays(first||T,T));return {start:addDays(T,-n),end:T,n:n+1};}
@@ -353,8 +368,8 @@ function walkChart(M){
   if(!pts.length){el.innerHTML=`<div class="empty">${esc(walkState||"Walking appears here once Travel Studio has GPS points for a day.")}</div>`;return;}
   const F=frame(el,160),g=M.goalKm;let hi=Math.max(1,...pts.map(r=>r.km),g||0)*1.15;const A=axes(F,0,hi,true),x=xOf(D,F),y=A.y,bw=Math.max(2,Math.min(18,F.iw/D.n*0.7));
   const goal=g?`<line x1="${F.P.l}" x2="${F.W-F.P.r}" y1="${y(g)}" y2="${y(g)}" stroke="var(--good)" stroke-width="1.5" stroke-dasharray="5 4"/>`:"";
-  el.innerHTML=`<svg viewBox="0 0 ${F.W} ${F.H}" height="${F.H}" role="img" aria-label="Walking chart">${A.grid}${pts.map(r=>`<rect x="${x(r.d)-bw/2}" y="${y(r.km)}" width="${bw}" height="${Math.max(0,y(0)-y(r.km))}" rx="2" fill="${g&&r.km>=g?"var(--good)":"var(--acc)"}"/>`).join("")}${goal}${xLabels(D,F,x)}<g id="hK"></g></svg><div class="tip" id="tipK"></div>`;
-  hover(el,"hK","tipK",F,x,d=>{const r=pts.find(p=>p.d===d);return r?{y:y(r.km),html:`<b>${dlong(d)}</b><br>${fmt(r.km,2)} km · ${int(r.min)} min<br><span>about ${int(r.steps)} steps</span>`,mark:""}:null;},pts.map(p=>p.d));}
+  el.innerHTML=`<svg viewBox="0 0 ${F.W} ${F.H}" height="${F.H}" role="img" aria-label="Walking chart">${A.grid}${pts.map(r=>`<rect x="${x(r.d)-bw/2}" y="${y(r.km)}" width="${bw}" height="${Math.max(0,y(0)-y(r.km))}" rx="2" fill="${g&&r.km>=g?"var(--good)":"var(--acc)"}"/>`+(r.beat?`<rect x="${x(r.d)-bw/2}" y="${y(r.km)}" width="${bw}" height="${Math.max(0,y(0)-y(r.beat.km))}" rx="2" fill="var(--acc-2)" opacity=".85"/>`:"")).join("")}${goal}${xLabels(D,F,x)}<g id="hK"></g></svg><div class="tip" id="tipK"></div>`;
+  hover(el,"hK","tipK",F,x,d=>{const r=pts.find(p=>p.d===d);return r?{y:y(r.km),html:`<b>${dlong(d)}</b><br>${fmt(r.km,2)} km · ${int(r.min)} min<br><span>about ${int(r.steps)} steps${r.beat?" · "+fmt(r.beat.km,2)+" km beat workout":""}</span>`,mark:""}:null;},pts.map(p=>p.d));}
 function hover(el,gid,tid,F,x,info,days){
   const svg=el.querySelector("svg"),g=el.querySelector("#"+gid),tip=el.querySelector("#"+tid);
   const at=ev=>{const b=svg.getBoundingClientRect(),px=(ev.clientX-b.left)/b.width*F.W;let best=null,bd=1e9;days.forEach(d=>{const dd=Math.abs(x(d)-px);if(dd<bd){bd=dd;best=d;}});return best;};
@@ -399,13 +414,14 @@ function bpForm(id){const old=id?load().bp[id]:null,when=old?new Date(old.ms):ne
 function dayForm(d){const M=model(),r=M.s.days[d]||{},B=M.bpBy[d]||[],k=M.walkOn(d);
   sheet(`<h3>${dlong(d)}</h3><div class="two"><div class="fld"><label>Weight (kg)</label><input id="eW" type="number" inputmode="decimal" step="0.1" value="${ok(r.w)?r.w:""}"></div><div class="fld"><label>Waist (cm)</label><input id="eWa" type="number" inputmode="decimal" step="0.5" value="${ok(r.waist)?r.waist:""}"></div></div>
    <div class="rh" style="padding-left:0">BP readings</div>${B.length?B.map(x=>`<div class="rd"><span>${int(x.s)}/${int(x.d)}${ok(x.p)?" · pulse "+int(x.p):""} <small>${clock(x.ms)}</small></span><button type="button" data-b="${esc(x.id)}">Change</button></div>`).join(""):`<p class="small muted">None on this day.</p>`}
-   ${k?`<p class="small muted" style="margin-top:10px">Walked ${fmt(k.km,2)} km in ${int(k.min)} min (from GPS; not editable).</p>`:""}
+   ${k?`<p class="small muted" style="margin-top:10px">Walked ${fmt(k.km,2)} km in ${int(k.min)} min${k.beat?` (${fmt(k.gkm,2)} km from GPS, ${fmt(k.beat.km,2)} km from ${k.beat.n} beat workout${k.beat.n>1?"s":""}, ${int(k.beat.kcal)} kcal; change workouts in Beat Workout)`:" (from GPS; not editable)"}.</p>`:""}
    <div class="acts"><button type="button" id="eSave">Save</button><button class="plain" type="button" id="eCancel">Cancel</button></div>`,(s,close)=>{
     s.querySelector("#eCancel").onclick=close;s.querySelectorAll("button[data-b]").forEach(b=>b.onclick=()=>{close();bpForm(b.dataset.b);});
     s.querySelector("#eSave").onclick=()=>{const w=parseFloat(s.querySelector("#eW").value),wa=parseFloat(s.querySelector("#eWa").value);setDay(d,{w:w>=20&&w<=300?r1(w):null,waist:wa>=40&&wa<=200?r1(wa):null});close();draw();};});}
 function walkSheet(M){const k=M.walkOn(M.T);
   sheet(`<h3>Walking today</h3>${k&&k.bouts&&k.bouts.length?k.bouts.map(b=>`<div class="rd"><span>${clock(b.from)} – ${clock(b.to)}</span><span>${int(b.m)} m · ${fmt(b.min,0)} min</span></div>`).join(""):`<p class="small muted">${esc(walkState||"No walks found in today's GPS points yet.")}</p>`}
-   <p class="small muted" style="margin-top:10px">${k?int(k.n)+" GPS points read today. ":""}Only stretches at walking pace count; rides do not. Walking indoors is not seen by GPS.</p>
+   ${k&&k.beat?`<div class="rd"><span>Beat workout × ${k.beat.n}</span><span>${fmt(k.beat.km,2)} km · ${int(k.beat.min)} min · ${int(k.beat.kcal)} kcal</span></div>`:""}
+   <p class="small muted" style="margin-top:10px">${k&&k.n?int(k.n)+" GPS points read today. ":""}Only stretches at walking pace count; rides do not. Walking indoors is not seen by GPS, but beat workouts are added.</p>
    <div class="acts"><button type="button" id="eAgain">Work out again</button><button class="plain" type="button" id="eCancel">Close</button></div>`,(s,close)=>{s.querySelector("#eCancel").onclick=close;s.querySelector("#eAgain").onclick=()=>{close();refreshWalk(true);};});}
 function settingsForm(){
   const M=model(),S=M.S||{};
