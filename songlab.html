@@ -595,14 +595,7 @@ function keyHTML(s){const k=keyOf(s),an=s.an,maj=majOf(k),majK={pc:maj,mode:"maj
     ${k.mode==="min"?`<p>Same notes as <b>${esc(keyName(majK))}</b>: its relative major. Your CAGED major shapes of ${esc(D.pcName(maj,majK))} cover this key; the minor root is ${esc(D.pcName(k.pc,k))}.</p>`:`<p>Its relative minor is <b>${esc(keyName({pc:(k.pc+9)%12,mode:"min"}))}</b> (same notes).</p>`}
     ${an.key&&an.key.conf<0.5&&alt&&!s.keyFix?`<p class="warnbox">Not certain: it could also be ${esc(keyName(alt))}. If the song feels at home on a different chord, change the key.</p>`:""}
     <div class="kv"><b>Scale</b><span>${scalePcs(k,"scale").map(p=>esc(D.pcName(p,k))).join(" · ")}</span><b>Pentatonic</b><span>${scalePcs(k,"penta").map(p=>esc(D.pcName(p,k))).join(" · ")}</span></div></section>
-  ${practiceHTML(s)}
-  <section class="card"><div class="row between"><h3>On the fretboard</h3><div class="row"><button type="button" class="${kind==="scale"?"on":""}" data-scale="scale">${k.mode==="maj"?"Major":"Minor"} scale</button><button type="button" class="${kind==="penta"?"on":""}" data-scale="penta">Pentatonic</button></div></div>
-    <div class="fbw">${fretboardSVG(k,kind)}</div><p class="tiny muted">Blue = ${esc(D.pcName(k.pc,k))}, the key's root${k.mode==="min"?`; purple ring = ${esc(D.pcName(maj,majK))}, the major root your CAGED shapes are built on`:""}.</p></section>
-  <section class="card"><h3>CAGED positions for ${esc(D.pcName(maj,majK))} major</h3>
-    <div class="kv">${CAGED.map(c=>`<b>${c.n} shape</b><span>frets ${c.a}–${c.b}</span>`).join("")}</div>
-    <p class="tiny muted">Rough fret windows of the five major-scale shapes. Solos and vocal lines in this song sit inside them.</p></section>
-  <section class="card"><h3>Chords in this key</h3><table class="ck">${RN.map(([r,i,q])=>{const n=D.pcName((k.pc+i)%12,k)+q,u=[...used].some(c=>{const p=D.parseChord(c);return p&&p.root===(k.pc+i)%12&&(q==="m"?p.q.indexOf("m")===0&&p.q!=="maj7":q==="dim"?p.q.indexOf("dim")===0:p.q.indexOf("m")!==0||p.q==="maj7");});
-      return `<tr class="${u?"used":""}"><td>${r}</td><td>${esc(n)}${u?" · in this song":""}</td></tr>`;}).join("")}</table></section>`;}
+  ${practiceHTML(s)}`;}
 
 
 /* ===================== Key · practise: scale boxes and chord changes, played with a click ===================== */
