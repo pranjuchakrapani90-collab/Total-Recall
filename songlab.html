@@ -161,7 +161,7 @@ function load(){let s=null;try{s=JSON.parse(localStorage.getItem(KEY)||"null");}
 let st=load();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){toast("This phone's storage is full: "+e.message);}}
 let pf={};try{pf=JSON.parse(localStorage.getItem(PKEY)||"null")||{};}catch(e){}
-pf={speed:1,countIn:true,follow:true,src:"song",chordSnd:true,hearTab:true,withSong:true,...pf};
+pf={speed:1,countIn:true,follow:true,simple:true,src:"song",chordSnd:true,hearTab:true,withSong:true,...pf};
 const savePf=()=>{try{localStorage.setItem(PKEY,JSON.stringify(pf));}catch(e){}};
 const songs=()=>Object.values(st.songs).filter(s=>s&&!(st.del[s.id]>=(s.upd||0))).sort((a,b)=>(b.opened||b.added||0)-(a.opened||a.added||0));
 const tabsOf=id=>Object.values(st.tabs).filter(t=>t&&t.song===id&&!(st.del[t.id]>=(t.upd||0))).sort((a,b)=>(a.created||0)-(b.created||0));
@@ -202,7 +202,10 @@ function strum(name,t,dur){const sh=shapeOf(name);if(!sh)return;let k=0;sh.frets
 const keyOf=s=>s&&(s.keyFix||(s.an&&s.an.key))||{pc:0,mode:"maj"};
 const keyName=k=>`${D.pcName(k.pc,k)} ${k.mode==="maj"?"major":"minor"}`;
 const majOf=k=>k.mode==="maj"?k.pc:(k.pc+3)%12;
-const chordsOf=s=>(s.an.chords||[]).map(c=>c==="N"?"N":D.respell(c,keyOf(s)));
+const chordsReal=s=>(s.an.chords||[]).map(c=>c==="N"?"N":D.respell(c,keyOf(s)));
+/* "Simple chords" (beginner): every chord shown and strummed as its plain major or minor — G#m7 → G#m, F#7 → F#, Bm7b5 → Bm */
+function simpleChord(c,k){if(c==="N")return c;const p=D.parseChord(c);if(!p)return c;const q=p.q,minor=(/^m(?!aj)/.test(q))||/^dim/.test(q);return D.pcName(p.root,k)+(minor?"m":"");}
+const chordsOf=s=>{const R=chordsReal(s);if(!pf.simple||V.edit)return R;const k=keyOf(s);return R.map(c=>simpleChord(c,k));};
 /* bars: arrays of beat indexes (-1 = before the song starts) */
 function barsOf(an){const M=an.meter||4,b0=an.bar0||0,start=b0>0?b0-M:0,out=[];
   for(let s=start;s<an.beats.length;s+=M){const b=[];for(let j=0;j<M;j++){const i=s+j;b.push(i>=0&&i<an.beats.length?i:-1);}out.push(b);}return out;}
@@ -449,9 +452,9 @@ function chordsHTML(s){const an=s.an,B=barsOf(an),ch=chordsOf(s),M=an.meter||4,L
   const lt=loopTimes(s);
   return `<div class="nowch" id="nowCh"><span class="n">–</span><span class="x">Press play</span></div>
   <section class="card"><div class="row between"><h3>Chord chart</h3>
-      <div class="row"><button type="button" data-loopsel="1" class="${V.loopSel?"on":""}">🔁 ${V.loopSel===1?"Tap first bar":V.loopSel===2?"Tap last bar":"Loop bars"}</button><button type="button" data-edit="1" class="${V.edit?"on":""}">✎ ${V.edit?"Done":"Fix chords"}</button></div></div>
+      <div class="row"><button type="button" data-loopsel="1" class="${V.loopSel?"on":""}">🔁 ${V.loopSel===1?"Tap first bar":V.loopSel===2?"Tap last bar":"Loop bars"}</button><button type="button" data-edit="1" class="${V.edit?"on":""}">✎ ${V.edit?"Done":"Fix chords"}</button><button type="button" data-simple="1" class="${pf.simple?"on":""}">${pf.simple?"✓ ":""}Simple chords</button></div></div>
     ${L?`<div class="row small"><span class="chip k">Loop: bars ${la+1}–${lb+1} · ${mmss(lt?lt.t0:0)}–${mmss(lt?lt.t1:0)}</span><button type="button" class="linkb" data-loopclear="1">clear</button></div>`:""}
-    ${V.edit?`<p class="tip">Tap a chord to change it. The change runs until the chord changes. Amber chords are the ones Song Lab was least sure of.</p>`:`<p class="tiny muted">Tap a bar to jump there. Amber = not sure, check by ear (Fix chords).</p>`}
+    ${V.edit?`<p class="tip">Tap a chord to change it. The change runs until the chord changes. Amber chords are the ones Song Lab was least sure of.</p>`:`<p class="tiny muted">Tap a bar to jump there. Amber = not sure, check by ear (Fix chords).${pf.simple?" Simple chords is on: every chord is shown as plain major or minor (G#m7 → G#m). Tap it again for the full chords.":""}</p>`}
     <div class="chart${V.edit?" edit":""}" id="chart">${bars}</div></section>
   <section class="card"><h3>Chords in this song</h3><div class="shapes">${used.map(c=>`<div class="shape">${shapeSVG(c)}<div>${esc(c)}</div></div>`).join("")}</div>
     <p class="tiny muted">Shapes are the usual open or barre fingering; play them wherever suits you.</p></section>
@@ -575,7 +578,7 @@ function fretboardSVG(k,kind){const pcs=scalePcs(k,kind),F=15,W=660,x0=34,fw=(W-
   for(let i=0;i<6;i++)for(let f=0;f<=F;f++){const pc=(OPEN[i]+f)%12;if(pcs.indexOf(pc)<0)continue;const cx=f===0?x0-12:x0+(f-.5)*fw,root=pc===k.pc,mr=k.mode==="min"&&pc===maj;
     s+=`<circle cx="${cx}" cy="${y(i)}" r="8.5" fill="${root?"#0284c7":"#fff"}" stroke="${root?"#0284c7":mr?"#4f46e5":"#6b6a64"}" stroke-width="${mr?2.4:1.2}"/><text x="${cx}" y="${y(i)+3.5}" font-size="9" text-anchor="middle" fill="${root?"#fff":"#1c1b19"}" font-weight="700">${D.pcName(pc,k)}</text>`;}
   return s+`</svg>`;}
-function keyHTML(s){const k=keyOf(s),an=s.an,maj=majOf(k),majK={pc:maj,mode:"maj"},alt=an.key&&an.key.alt,used=new Set(chordsOf(s));
+function keyHTML(s){const k=keyOf(s),an=s.an,maj=majOf(k),majK={pc:maj,mode:"maj"},alt=an.key&&an.key.alt,used=new Set(chordsReal(s));
   const RN=k.mode==="maj"?[["I",0,""],["ii",2,"m"],["iii",4,"m"],["IV",5,""],["V",7,""],["vi",9,"m"],["vii°",11,"dim"]]:[["i",0,"m"],["ii°",2,"dim"],["III",3,""],["iv",5,"m"],["v",7,"m"],["V",7,""],["VI",8,""],["VII",10,""]];
   const CAGED=[["C",0,3],["A",2,5],["G",4,8],["E",7,10],["D",9,13]].map(([n,a,b])=>{let s0=(a+maj)%12,e=s0+(b-a);if(s0>=12){s0-=12;e-=12;}return {n,a:s0,b:e};}).sort((x,y)=>x.a-y.a);
   const kind=pf.scale||"scale";
@@ -617,6 +620,7 @@ document.addEventListener("click",async e=>{let T=e.target.closest("button,.bc,[
   const d=T.dataset,s=curSong();
   if(d.open){V.song=d.open;V.tab="chords";V.loop=null;V.tabId=null;V.sel=null;V.draft=null;V.edit=false;V.loopSel=0;const x=st.songs[d.open];x.opened=Date.now();save();render();scrollTo(0,0);if(x)prepAudio(x).then(ok=>{if(!ok)renderSoft();});return;}
   if(d.back){stopAll();flush();V.song=null;V.sel=null;render();scrollTo(0,0);return;}
+  if(d.simple){pf.simple=!pf.simple;savePf();V.edit=false;render();return;}
   if(d.view){V.tab=d.view;V.sel=null;V.edit=false;V.loopSel=0;if(TP.on)stopTab();render();return;}
   if(d.drive){V.drive=V.drive?null:{};renderSoft();if(V.drive&&window.PosDrive&&PosDrive.connected())driveSearch("");return;}
   if(d.dconnect){try{await PosDrive.connect();}catch(err){toast("Couldn't connect Drive: "+err.message);}return;}
@@ -672,7 +676,7 @@ function tabBarTool(k){const t=st.tabs[V.tabId],s=curSong();if(!t||!s)return;con
   touch(t);save();scheduleSync();renderSoft();}
 
 /* ----- sheets ----- */
-function chordSheet(s,i){const ch=chordsOf(s),cur=ch[i],p=D.parseChord(cur),k=keyOf(s);let root=p?p.root:k.pc,q=p?p.q:"";
+function chordSheet(s,i){const ch=chordsReal(s),cur=ch[i],p=D.parseChord(cur),k=keyOf(s);let root=p?p.root:k.pc,q=p?p.q:"";
   const QS=["","m","7","m7","maj7","sus2","sus4","dim","5","add9","6","9"];
   const draw=el=>{el.querySelector("[data-roots]").innerHTML=[...Array(12)].map((_,r)=>`<button type="button" data-r="${r}" class="${r===root?"on":""}">${esc(D.pcName(r,k))}</button>`).join("");
     el.querySelector("[data-quals]").innerHTML=QS.map(x=>`<button type="button" data-q="${x}" class="${x===q?"on":""}">${x===""?"major":x}</button>`).join("");
