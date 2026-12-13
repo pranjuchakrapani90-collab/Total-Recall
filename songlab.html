@@ -122,6 +122,10 @@ input[type=text],input[type=number],input[type=search],select{font:500 15px var(
 .transport button.ic{padding:9px 10px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:80;background:var(--ink);color:#fff;border-radius:12px;padding:10px 14px;font-size:14px;max-width:calc(100% - 32px);box-shadow:0 10px 30px #1c1b1933}
 details.more summary{cursor:pointer;font-weight:650}
+.kpath{display:flex;flex-wrap:wrap;gap:5px}.kpath button{min-width:34px;padding:6px 0;font:700 13px var(--mono);border-radius:9px}
+.kpath button.dn{background:var(--good-soft);color:var(--good)}.kpath button.on{background:var(--ink);color:#fff}
+.kph small{display:block;color:var(--muted);font-size:12.5px}.kph b{font:750 19px/1.2 var(--body)}
+.kpdone{width:100%;padding:12px;font-size:15px}
 .kpm,.kps{flex-wrap:wrap;gap:6px}.kps button small{opacity:.7;font-weight:500}
 .kpt{justify-content:space-between;align-items:center}.kpt .sp{display:flex;align-items:center;gap:10px}.kpt .sp b{font:700 15px var(--mono);min-width:5.5em;text-align:center}
 .kpgo{min-width:7.5em;font-size:16px}
@@ -600,7 +604,7 @@ function keyHTML(s){const k=keyOf(s),an=s.an,maj=majOf(k),majK={pc:maj,mode:"maj
 
 /* ===================== Key · practise: scale boxes and chord changes, played with a click ===================== */
 var KP={on:false,tm:0,q:[],ev:[],i:0,next:0};
-const KPDEF={kpMode:"scale",kpShape:"E",kpBpm:60,kpPair:0,kpBars:1};
+const KPDEF={kpLo:40};
 const kpv=n=>pf[n]!=null?pf[n]:KPDEF[n];
 function cagedOf(k){const maj=majOf(k);return [["C",0,3],["A",2,5],["G",4,8],["E",7,10],["D",9,13]].map(([n,a,b])=>{let s0=(a+maj)%12,e=s0+(b-a);if(s0>=12){s0-=12;e-=12;}return {n,a:s0,b:e};});}
 /* the notes of one box, low E string to high e, each pitch once, then back down */
@@ -619,43 +623,55 @@ function boxSVG(k,kind,w,notes){const lo=Math.max(0,w.a-(w.a>0?1:0)),hi=w.b+1,F=
   const seen={};notes.forEach((n,j)=>{const id=n.si+"_"+n.f;if(seen[id])return;seen[id]=1;const cx=n.f===0?x0-10:x0+(n.f-lo-.5)*fw,root=n.m%12===k.pc;
     s+=`<g id="kpn_${id}"><circle cx="${cx}" cy="${y(n.si)}" r="9.5" fill="${root?"#0284c7":"#fff"}" stroke="${root?"#0284c7":"#6b6a64"}" stroke-width="1.3"/><text x="${cx}" y="${y(n.si)+3.6}" font-size="9.5" text-anchor="middle" fill="${root?"#fff":"#1c1b19"}" font-weight="700">${D.pcName(n.m%12,k)}</text></g>`;});
   return s+`</svg>`;}
-function practiceHTML(s){const k=keyOf(s),mode=kpv("kpMode"),bpm=kpv("kpBpm"),C=cagedOf(k);const shp=C.find(c=>c.n===kpv("kpShape"))||C[3];
-  const chips=`<div class="row kpm">${[["scale",k.mode==="maj"?"Major scale":"Minor scale"],["penta","Pentatonic"],["chg","Chord changes"]].map(([v,n])=>`<button type="button" data-kpmode="${v}" class="${mode===v?"on":""}">${n}</button>`).join("")}</div>`;
-  const tempo=`<div class="row kpt"><span class="sp"><button type="button" data-kpbpm="-5" aria-label="Slower">−</button><b>${bpm} bpm</b><button type="button" data-kpbpm="5" aria-label="Faster">+</button></span>
-    <button type="button" class="pri kpgo" data-kpgo="1">${KP.on?"■ Stop":"▶ Start"}</button></div>`;
+/* the path: major scale in the five shapes, then the pentatonic boxes, then the song's chord changes, one after another */
+function kpSteps(s){const k=keyOf(s),out=[];const C=cagedOf(k);
+  C.forEach(c=>out.push({id:"scale:"+c.n,mode:"scale",shape:c.n,name:(k.mode==="maj"?"Major scale":"Minor scale")+" · "+c.n+" shape"}));
+  C.forEach(c=>out.push({id:"penta:"+c.n,mode:"penta",shape:c.n,name:"Pentatonic · "+c.n+" shape"}));
+  changePairs(s).forEach(p=>out.push({id:"chg:"+p.a+"|"+p.b,mode:"chg",a:p.a,b:p.b,n:p.n,name:"Chord change · "+p.a+" ↔ "+p.b}));return out;}
+const kpLo=()=>kpv("kpLo"),kpHi=()=>kpLo()+20,KPR=5; /* 5 rounds: lo, +5, +10, +15, hi */
+function kpCur(s){const S=kpSteps(s);let i=s.kpCur||0;if(i>=S.length)i=0;return {S,i,st:S[i]};}
+function practiceHTML(s){const k=keyOf(s),{S,i,st}=kpCur(s),done=s.kpDone||{},nd=S.filter(x=>done[x.id]).length;if(!st)return "";
+  const path=`<div class="kpath">${S.map((x,j)=>`<button type="button" data-kpstep="${j}" class="${j===i?"on":""}${done[x.id]?" dn":""}" title="${esc(x.name)}">${done[x.id]?"✓":j+1}</button>`).join("")}</div>`;
   let body="";
-  if(mode!=="chg"){const N=boxNotes(k,mode,shp);
-    body=`<div class="row kps">${C.map(c=>`<button type="button" data-kpshape="${c.n}" class="${c.n===shp.n?"on":""}">${c.n} shape</button>`).join("")}</div>
-      <div class="fbw">${boxSVG(k,mode,shp,N)}</div>
-      <p class="tiny muted">One note per click, up the box from the low E string and back down. Blue = ${esc(D.pcName(k.pc,k))}, the root. Pick with alternate strokes; when it feels easy, add 5 bpm. ${N.length} notes · frets ${shp.a}–${shp.b}.</p>`;}
-  else{const PR=changePairs(s),pi=Math.min(kpv("kpPair"),Math.max(0,PR.length-1)),pr=PR[pi];
-    body=PR.length?`<p class="tiny muted">The chord changes this song uses most${pf.simple?" (simple chords)":""}. Switch on beat 1, strum along on every beat.</p>
-      <div class="row kps">${PR.map((p,j)=>`<button type="button" data-kppair="${j}" class="${j===pi?"on":""}">${esc(p.a)} ↔ ${esc(p.b)} <small>×${p.n}</small></button>`).join("")}</div>
-      <div class="row kps"><span class="small muted">Each chord for</span>${[1,2].map(n=>`<button type="button" data-kpbars="${n}" class="${kpv("kpBars")===n?"on":""}">${n} bar${n>1?"s":""}</button>`).join("")}</div>
-      <div class="kpc"><div class="kpnow"><small>Now</small><b id="kpNow">${esc(pr.a)}</b>${shapeSVG(pr.a)}</div><div class="kpnext"><small>Next</small><b id="kpNext">${esc(pr.b)}</b>${shapeSVG(pr.b)}</div></div>
-      <div class="kpdots">${[0,1,2,3].map(j=>`<i id="kpd${j}"></i>`).join("")}</div>`
-      :`<p class="muted">No chord changes found in this song yet.</p>`;}
-  return `<section class="card" id="kpCard"><h3>Practise in this key</h3>${chips}${body}${tempo}<p class="tiny muted" id="kpMsg">${KP.on?"Playing…":"Starts with one bar of count-in clicks. The time counts toward today's goal."}</p></section>`;}
-function kpStart(){const s=curSong();if(!s)return;stopAll();const k=keyOf(s),mode=kpv("kpMode"),c=ac(),spb=60/kpv("kpBpm");
-  let ev=[];/* each event = one beat: {m:pitch|null, chord, id, beat, bar} */
-  if(mode!=="chg"){const C=cagedOf(k),w=C.find(x=>x.n===kpv("kpShape"))||C[3];boxNotes(k,mode,w).forEach((n,j)=>ev.push({m:n.m,id:"kpn_"+n.si+"_"+n.f,beat:j%4}));while(ev.length%4)ev.push({m:null,beat:ev.length%4});}
-  else{const PR=changePairs(s),pr=PR[Math.min(kpv("kpPair"),PR.length-1)];if(!pr){toast("No chord changes to practise in this song.");return;}const nb=kpv("kpBars");
-    [pr.a,pr.b].forEach((ch,ci)=>{for(let b=0;b<nb;b++)for(let j=0;j<4;j++)ev.push({chord:ch,next:ci?pr.a:pr.b,beat:j});});}
-  KP.on=true;KP.ev=ev;KP.i=0;KP.q=[];KP.next=c.currentTime+.12;wake(true);
-  for(let j=0;j<4;j++){click(KP.next,j===0);KP.next+=spb;} /* count-in */
-  KP.tm=setInterval(()=>{if(!KP.on)return;const sp=60/kpv("kpBpm");
-    while(KP.next<c.currentTime+.15){const e=KP.ev[KP.i%KP.ev.length];click(KP.next,e.beat===0);
+  if(st.mode!=="chg"){const C=cagedOf(k),w=C.find(c=>c.n===st.shape),N=boxNotes(k,st.mode,w);
+    body=`<div class="fbw">${boxSVG(k,st.mode,w,N)}</div>
+      <p class="tiny muted">One note per click, up the box from the low E string and back down. Blue = ${esc(D.pcName(k.pc,k))}, the root. Alternate picking. Frets ${w.a}–${w.b}.</p>`;}
+  else body=`<p class="tiny muted">Switch on beat 1 and strum along on every beat. The song changes between these two ${st.n} times${pf.simple?" (simple chords)":""}.</p>
+      <div class="kpc"><div class="kpnow"><small>Now</small><b id="kpNow">${esc(st.a)}</b>${shapeSVG(st.a)}</div><div class="kpnext"><small>Next</small><b id="kpNext">${esc(st.b)}</b>${shapeSVG(st.b)}</div></div>
+      <div class="kpdots">${[0,1,2,3].map(j=>`<i id="kpd${j}"></i>`).join("")}</div>`;
+  const ended=KP.ended&&KP.sid===s.id;
+  return `<section class="card" id="kpCard"><div class="row between"><h3>Practise in this key</h3><span class="small muted">${nd} of ${S.length} done</span></div>${path}
+    <div class="kph"><small>Step ${i+1} of ${S.length}${done[st.id]?" · done before":""}</small><b>${esc(st.name)}</b></div>${body}
+    <div class="row kpt"><span class="sp"><button type="button" data-kpbpm="-5" aria-label="Slower">−</button><b id="kpTempo">${kpLo()}→${kpHi()} bpm</b><button type="button" data-kpbpm="5" aria-label="Faster">+</button></span>
+      <button type="button" class="${KP.on?"":"pri "}kpgo" data-kpgo="1">${KP.on?"■ Stop":ended?"↻ Again":"▶ Start"}</button></div>
+    <p class="tiny muted" id="kpMsg">${KP.on?"":ended?"Play-through finished.":`One play-through climbs ${kpLo()}→${kpHi()} bpm, 5 bpm each time round, after a bar of count-in. Its time counts toward today's goal.`}</p>
+    <button type="button" class="kpdone${ended?" pri":""}" data-kpdone="1">✓ Done · next${S[i+1]?": "+esc(S[i+1].name):" (back to step 1)"}</button></section>`;}
+function kpRound(s,st,bpm){const k=keyOf(s),ev=[];
+  if(st.mode!=="chg"){const C=cagedOf(k),w=C.find(x=>x.n===st.shape);boxNotes(k,st.mode,w).forEach((n,j)=>ev.push({m:n.m,id:"kpn_"+n.si+"_"+n.f,beat:j%4,bpm}));while(ev.length%4)ev.push({m:null,beat:ev.length%4,bpm});}
+  else for(let r=0;r<4;r++)[[st.a,st.b],[st.b,st.a]].forEach(([c,nx])=>{for(let j=0;j<4;j++)ev.push({chord:c,next:nx,beat:j,bpm});});
+  return ev;}
+function kpStart(){const s=curSong();if(!s)return;stopAll();const {st}=kpCur(s);if(!st)return;const c=ac();
+  let ev=[];for(let r=0;r<KPR;r++){const bpm=Math.min(kpLo()+r*5,kpHi());const R=kpRound(s,st,bpm);R[0].round=r+1;ev=ev.concat(R);}
+  KP.on=true;KP.ended=false;KP.sid=s.id;KP.ev=ev;KP.i=0;KP.q=[];KP.next=c.currentTime+.12;wake(true);
+  const sp0=60/kpLo();for(let j=0;j<4;j++){click(KP.next,j===0);KP.next+=sp0;} /* count-in */
+  KP.tm=setInterval(()=>{if(!KP.on)return;
+    while(KP.i<KP.ev.length&&KP.next<c.currentTime+.15){const e=KP.ev[KP.i],sp=60/e.bpm;click(KP.next,e.beat===0);
       if(e.m!=null)pluck(e.m,KP.next,sp*.95,.24);if(e.chord)strum(e.chord,KP.next,sp*(e.beat===0?1.6:.9));
       KP.q.push([KP.next,e]);KP.next+=sp;KP.i++;}
-    while(KP.q.length&&KP.q[0][0]<=c.currentTime){const [,e]=KP.q.shift();kpPaint(e);}},25);
+    while(KP.q.length&&KP.q[0][0]<=c.currentTime){const [,e]=KP.q.shift();kpPaint(e);}
+    if(KP.i>=KP.ev.length&&!KP.q.length&&c.currentTime>KP.next-.05){kpStop(true);}},25);
   renderSoft();}
 function kpPaint(e){document.querySelectorAll("#kpCard .kpon").forEach(x=>x.classList.remove("kpon"));
   if(e.id){const g=document.getElementById(e.id);if(g)g.classList.add("kpon");}
   const d=document.getElementById("kpd"+e.beat);if(d)d.classList.add("kpon");
+  if(e.round){const m=$("kpMsg");if(m)m.textContent=`Round ${e.round} of ${KPR} · ${e.bpm} bpm`;}
   if(e.chord){const a=$("kpNow"),b=$("kpNext");if(a&&a.textContent!==e.chord){a.textContent=e.chord;b.textContent=e.next;
       const sa=a.parentNode.querySelector("svg"),sb=b.parentNode.querySelector("svg");if(sa)sa.outerHTML=shapeSVG(e.chord);if(sb)sb.outerHTML=shapeSVG(e.next);}}}
-function kpStop(){if(!KP||!KP.on)return;KP.on=false;clearInterval(KP.tm);KP.q=[];wake(false);flush();
-  document.querySelectorAll("#kpCard .kpon").forEach(x=>x.classList.remove("kpon"));const g=document.querySelector("[data-kpgo]");if(g)g.textContent="▶ Start";const m=$("kpMsg");if(m)m.textContent="Stopped.";}
+function kpStop(fin){if(!KP||!KP.on)return;KP.on=false;KP.ended=!!fin;clearInterval(KP.tm);KP.q=[];wake(false);flush();
+  if(V.tab==="key"&&curSong())renderSoft();paintTransport();}
+function kpDone(){const s=curSong();if(!s)return;const was=KP.on||KP.ended;kpStop();KP.ended=false;const {S,i,st}=kpCur(s);
+  s.kpDone=s.kpDone||{};s.kpDone[st.id]=Date.now();s.kpCur=i+1<S.length?i+1:0;touch(s);save();scheduleSync();renderSoft();
+  const c=$("kpCard");if(c)c.scrollIntoView({block:"start",behavior:"smooth"});if(was)setTimeout(kpStart,350);}
 
 /* ===================== transport ===================== */
 function paintTransport(){const tr=$("transport"),s=curSong();if(!s){tr.hidden=true;return;}tr.hidden=false;
@@ -683,9 +699,10 @@ document.addEventListener("click",async e=>{let T=e.target.closest("button,.bc,[
   const d=T.dataset,s=curSong();
   if(d.open){V.song=d.open;V.tab="chords";V.loop=null;V.tabId=null;V.sel=null;V.draft=null;V.edit=false;V.loopSel=0;const x=st.songs[d.open];x.opened=Date.now();save();render();scrollTo(0,0);if(x)prepAudio(x).then(ok=>{if(!ok)renderSoft();});return;}
   if(d.back){stopAll();flush();V.song=null;V.sel=null;render();scrollTo(0,0);return;}
-  if(d.kpgo){KP.on?kpStop():kpStart();if(!KP.on)paintTransport();return;}
-  if(d.kpmode||d.kpshape||d.kppair!=null||d.kpbars){const was=KP.on;kpStop();if(d.kpmode)pf.kpMode=d.kpmode;if(d.kpshape)pf.kpShape=d.kpshape;if(d.kppair!=null)pf.kpPair=+d.kppair;if(d.kpbars)pf.kpBars=+d.kpbars;savePf();renderSoft();if(was)kpStart();return;}
-  if(d.kpbpm){pf.kpBpm=Math.max(30,Math.min(200,kpv("kpBpm")+(+d.kpbpm)));savePf();const b=document.querySelector(".kpt b");if(b)b.textContent=pf.kpBpm+" bpm";return;}
+  if(d.kpgo){if(KP.on)kpStop();else kpStart();return;}
+  if(d.kpdone){kpDone();return;}
+  if(d.kpstep!=null){const sg=curSong();if(sg){kpStop();KP.ended=false;sg.kpCur=+d.kpstep;touch(sg);save();scheduleSync();renderSoft();}return;}
+  if(d.kpbpm){const was=KP.on;kpStop();pf.kpLo=Math.max(20,Math.min(180,kpLo()+(+d.kpbpm)));savePf();renderSoft();if(was)kpStart();return;}
   if(d.simple){pf.simple=!pf.simple;savePf();V.edit=false;render();return;}
   if(d.view){V.tab=d.view;V.sel=null;V.edit=false;V.loopSel=0;if(TP.on)stopTab();render();return;}
   if(d.drive){V.drive=V.drive?null:{};renderSoft();if(V.drive&&window.PosDrive&&PosDrive.connected())driveSearch("");return;}
