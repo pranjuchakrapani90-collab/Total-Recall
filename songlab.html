@@ -47,7 +47,7 @@ input[type=text],input[type=number],input[type=search],select{font:500 15px var(
 .dl button{justify-content:space-between;text-align:left;font-weight:500;background:#faf9f6;border:1px solid var(--line)}
 .dl button span{font-size:12px;color:var(--muted);white-space:nowrap}
 /* song view */
-.seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:4px;position:sticky;top:0;z-index:20}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:4px;position:sticky;top:0;z-index:20}
 .seg button{background:none;border-radius:10px;padding:10px 4px;color:var(--muted);font-size:14px}
 .seg button.on{background:var(--ink);color:#fff}
 .facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
@@ -137,17 +137,37 @@ details.more summary{cursor:pointer;font-weight:650}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}.kv b{font-weight:650}
 table.ck{border-collapse:collapse;font-size:14px;width:100%}table.ck td{padding:5px 6px;border-top:1px solid var(--line)}table.ck td:first-child{font:700 13px var(--mono);color:var(--muted);width:44px}
 table.ck tr.used td:nth-child(2){font-weight:750;color:var(--acc-ink)}
+/* note hunt */
+.wvbox{background:#262522;border-radius:12px;padding:6px 4px;position:relative}
+.wv{display:block;width:100%;height:auto}
+#hov{touch-action:pan-y;cursor:pointer}#hz{touch-action:none;cursor:pointer;user-select:none;-webkit-user-select:none}
+.hsecs{display:flex;gap:6px;flex-wrap:wrap}
+.hsecs button{min-width:46px;padding:8px 10px;font:700 14px var(--mono)}
+.hsecs button.dn{background:var(--good-soft);color:var(--good)}
+.hsecs button.on{background:#f59e0b;color:#1c1b19}
+.hsecs button.run{box-shadow:0 0 0 2.5px var(--acc)}
+.hsecs button.add{background:var(--acc-soft);color:var(--acc-ink);font-family:var(--body)}
+.hhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.hhead b{font:750 18px var(--body)}.htime{font:700 13px var(--mono);color:var(--muted)}
+.hnow{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#hT{font:800 24px var(--mono);color:#c2410c}
+.hmark{display:grid;grid-template-columns:1fr 1fr;gap:8px}.hmark button{padding:13px 8px;font-size:15px}
+.hnudge{display:grid;grid-template-columns:auto 1fr 1fr auto 1fr 1fr;gap:6px;align-items:center;font:700 13px var(--mono)}
+.hnudge button{padding:9px 0;font:700 15px var(--mono)}
+.hspd{display:flex;gap:5px;flex-wrap:wrap}.hspd button{padding:7px 10px;font:700 13px var(--mono)}
+.hint{display:flex;gap:5px;flex-wrap:wrap}.hint span{font:650 13px var(--mono);background:#f1f0ec;border-radius:6px;padding:3px 7px}.hint span small{color:var(--muted);font-weight:500}
+select.hsel{padding:7px 8px;font-size:14px}
 </style><link rel="stylesheet" href="studio-theme.css?v=20261213"></head><body class="gs-sl">
 <header><div class="hin">
   <div class="toprow"><a class="backlink" href="studio.html">← Guitar Studio</a><span id="syncLine" class="sbadge"></span></div>
   <div class="eyebrow">Guitar Studio · free section</div>
   <h1>Song Lab</h1>
   <nav class="studio" aria-label="Guitar Studio sections"><a href="guitar.html">Melodic Lead</a><a href="solo.html">Soloing</a><a href="songlab.html" class="on" aria-current="page">Song Lab</a></nav>
-  <p>Bring in a song, get its key, tempo and chords, play along, find the vocal and solo lines by ear, and write them as tabs. Open it whenever you like: it's not part of the cycle, but every minute you play here counts towards your daily goal.</p>
+  <p>Bring in a song, get its key, tempo and chords, play along, practise in its key, and hunt the vocal and solo notes by ear, one short section at a time. Open it whenever you like: it's not part of the cycle, but every minute you play here counts towards your daily goal.</p>
   <p id="hTodayS" style="font-size:13px">Today in Guitar Studio: <b id="hToday">0</b> min</p>
 </div></header>
 <main class="wrap" id="app"></main>
-<p style="text-align:center;font-size:11px;color:#9a978e;margin:4px 0 20px">Song Lab · version 13 Dec 2026</p>
+<p style="text-align:center;font-size:11px;color:#9a978e;margin:4px 0 20px">Song Lab · version 14 Dec 2026</p>
 <div class="transport" id="transport" hidden></div>
 <div class="kpad" id="kpad" hidden></div>
 <div id="toast" class="toast" hidden role="status"></div>
@@ -317,14 +337,15 @@ async function prepAudio(s){if(P.id===s.id&&P.el)return true;stopAll();
   el.playbackRate=pf.speed;P.el=el;P.id=s.id;
   el.onplay=()=>{wake(true);paintTransport();loopRaf();};el.onpause=()=>{wake(false);paintTransport();flush();};el.onended=()=>{paintTransport();flush();};
   return true;}
-function loopRaf(){cancelAnimationFrame(P.raf);const s=curSong();
-  const f=()=>{if(!P.el||P.el.paused){paintCursor(s,P.el?P.el.currentTime:0);return;}
-    const lt=pf.loop!==false&&loopTimes(s);if(lt&&P.el.currentTime>=lt.t1-0.015){P.el.currentTime=lt.t0;}
+function loopRaf(){cancelAnimationFrame(P.raf);
+  const f=()=>{const s=curSong();if(!P.el||P.el.paused){paintCursor(s,P.el?P.el.currentTime:0);if(s&&V.tab==="hunt")paintHunt(s);return;}
+    if(s&&V.tab==="hunt"){huntTick(s);paintHunt(s);}
+    else{const lt=pf.loop!==false&&loopTimes(s);if(lt&&P.el.currentTime>=lt.t1-0.015){P.el.currentTime=lt.t0;}}
     paintCursor(s,P.el.currentTime);P.raf=requestAnimationFrame(f);};
   P.raf=requestAnimationFrame(f);}
 async function playSong(){const s=curSong();if(!s)return;if(!(await prepAudio(s))){toast("The song's audio isn't on this phone.");render();return;}
-  const el=P.el;el.playbackRate=pf.speed;const lt=loopTimes(s);
-  if(lt&&(el.currentTime<lt.t0-0.05||el.currentTime>=lt.t1-0.05))el.currentTime=lt.t0;
+  const el=P.el;el.playbackRate=pf.speed;const lt=V.tab==="hunt"?(V.hFree?null:huntLoop(s)):loopTimes(s);
+  if(lt&&(el.currentTime<lt.t0-(V.tab==="hunt"?3:0.05)||el.currentTime>=lt.t1-0.05))el.currentTime=lt.t0; /* in Note hunt a start up to 3 s early is a run-up */
   if(pf.countIn){const bi=Math.max(0,beatAt(s.an,el.currentTime)),spb=(beatEnd(s.an,bi)-s.an.beats[bi])/pf.speed||0.6;
     await countIn(s.an.meter||4,spb);if(!CI.ok)return;}
   try{await el.play();}catch(e){toast("Couldn't start the song: "+e.message);}}
@@ -378,7 +399,7 @@ function playTab(fromBar){const t=st.tabs[V.tabId],s=curSong();if(!t||!s)return;
 function soundCol(t,c,at){const b=t.bars[c.bar];if(!b)return;const bpm=(t.bpm||(curSong()||{an:{bpm:90}}).an.bpm)*pf.speed;
   for(let s=0;s<6;s++){const cell=b.n[c.col+","+s];if(!cell)continue;const m=cellPitch(s,cell);if(m!=null)pluck(m,at,60/bpm*1.6,.2);}}
 function stopTab(){if(!TP.on)return;TP.on=false;clearInterval(TP.tm);cancelAnimationFrame(TP.raf);if(P.el&&!P.el.paused)P.el.pause();wake(false);paintTabCol(null);flush();paintTransport();}
-function stopAll(){if(CI.on&&CI.cancel)CI.cancel();if(P.el&&!P.el.paused)P.el.pause();stopClicks();stopTab();kpStop();}
+function stopAll(){if(CI.on&&CI.cancel)CI.cancel();huntHalt();if(P.el&&!P.el.paused)P.el.pause();stopClicks();stopTab();kpStop();}
 
 let WL=null;async function wake(on){try{if(on&&!WL&&navigator.wakeLock){WL=await navigator.wakeLock.request("screen");WL.addEventListener("release",()=>{WL=null;});}else if(!on&&WL&&!playingNow()){await WL.release();WL=null;}}catch(e){}}
 
@@ -440,7 +461,7 @@ async function cloudSync(){if(!window.GSync||!GSync.code()){setSyncLine("☁ Syn
     setSyncLine("☁ Synced "+new Date().toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}));
   }catch(e){setSyncLine("☁ Sync problem: "+(e&&e.message||e));}
   finally{SY.busy=false;if(SY.again){SY.again=false;scheduleSync();}}
-  if(ch&&!playingNow()&&!V.sel){if(V.song&&!st.songs[V.song]){V.song=null;}render();}
+  if(ch&&!playingNow()&&!V.sel&&!HD){if(V.song&&!st.songs[V.song]){V.song=null;}render();}
   return ch;}
 
 /* ===================== UI helpers ===================== */
@@ -467,8 +488,8 @@ function libHTML(){const L=songs();
   :`<section class="card"><h2>How Song Lab works</h2><ol class="small" style="margin:0;padding-left:20px">
       <li><b>Add a song.</b> Song Lab finds the key, the tempo, where each bar starts and the chords, beat by beat.</li>
       <li><b>Chords:</b> play along with the song (slow it down, loop a few bars), or with just a click and the chord names.</li>
-      <li><b>Lead:</b> loop the bars with the vocal line or the solo. Song Lab drafts the notes; you check them by ear.</li>
-      <li><b>Tabs:</b> write what you work out in a simple tab editor and play it back over the song.</li></ol>
+      <li><b>Key · practise:</b> the song's scales and chord changes, climbing in tempo.</li>
+      <li><b>Note hunt:</b> mark a short section to the hundredth of a second, loop it slow or fast until you find its notes, then move to the next. Play your sections one after another as you get through the song.</li></ol>
       <p class="tip">Chord and key reading is usually right for pop and rock, weaker on busy or jazzy songs. Chords it isn't sure of show in amber: check those by ear and tap to fix them.</p></section>`}`;}
 function driveHTML(){const d=V.drive;
   if(!window.PosDrive||!PosDrive.connected())return `<div class="warnbox">Google Drive isn't connected on this phone. <button type="button" class="linkb" data-dconnect="1">Connect Google Drive</button></div>`;
@@ -489,9 +510,9 @@ function songHTML(s){const k=keyOf(s),an=s.an,TBS=tabsOf(s.id);
       <div><b>${barsOf(an).length} bars</b><span>${mmss(s.dur||an.dur||0)} long</span></div>
       <div><b>${Math.round(songSec(s.id)/60)} min</b><span>played on this song</span></div></div>
     ${V.noAudio?`<p class="warnbox">This song's audio isn't on this phone${s.driveId?" and couldn't be downloaded from Drive":" (it was added on your other phone without a Drive copy)"}. You can still read the chords and tabs.</p>`:""}</section>`;
-  const seg=`<div class="seg" role="tablist">${[["chords","Chords"],["key","Key · practise"]].map(([v,n])=>`<button type="button" data-view="${v}" class="${V.tab===v?"on":""}">${n}</button>`).join("")}</div>`;
-  if(V.tab!=="key")V.tab="chords";
-  return busyHTML()+head+seg+(V.tab==="chords"?chordsHTML(s):keyHTML(s));}
+  const seg=`<div class="seg" role="tablist">${[["chords","Chords"],["key","Key · practise"],["hunt","Note hunt"]].map(([v,n])=>`<button type="button" data-view="${v}" class="${V.tab===v?"on":""}">${n}</button>`).join("")}</div>`;
+  if(V.tab!=="key"&&V.tab!=="hunt")V.tab="chords";
+  return busyHTML()+head+seg+(V.tab==="chords"?chordsHTML(s):V.tab==="hunt"?huntHTML(s):keyHTML(s));}
 
 /* ----- Chords ----- */
 function chordsHTML(s){const an=s.an,B=barsOf(an),ch=chordsOf(s),M=an.meter||4,L=V.loop,la=L?Math.min(L.a,L.b):-1,lb=L?Math.max(L.a,L.b):-1;
@@ -733,12 +754,165 @@ function kpDone(){const s=curSong();if(!s)return;const was=KP.on||KP.ended;kpSto
   s.kpDone=s.kpDone||{};s.kpDone[st.id]=Date.now();s.kpCur=i+1<S.length?i+1:0;touch(s);save();scheduleSync();renderSoft();
   const c=$("kpCard");if(c)c.scrollIntoView({block:"start",behavior:"smooth"});if(was)setTimeout(kpStart,350);}
 
+/* ===================== Note hunt: free sections (to 1/100 s), looped slow or fast, one after another =====================
+   s.hunt = [{id,a,b,name,note,done}] in seconds of the song; s.huntCur = the section being worked on */
+const r2=v=>Math.round(v*100)/100;
+const fmtT=t=>{t=Math.max(0,t||0);const m=Math.floor(t/60),x=t-m*60;return m+":"+(x<10?"0":"")+x.toFixed(2);};
+const HR={on:false,list:[],i:0,rep:0,n:1};   /* play-through of several sections */
+const HG={tm:0};                              /* the pause between loops */
+const WRATE=50;                               /* waveform: one peak per 20 ms */
+let WV={id:null,pk:null},WVB=null,HD=null;const WVF={};
+const secsOf=s=>(s.hunt||[]).slice().sort((x,y)=>x.a-y.a||x.b-y.b);
+function curSec(s){const L=secsOf(s);return L.find(x=>x.id===s.huntCur)||L[0]||null;}
+const songDur=s=>s.dur||(s.an&&s.an.dur)||(P.el&&P.id===s.id&&P.el.duration)||0;
+const playhead=s=>P.el&&P.id===s.id?P.el.currentTime:(V.pos||0);
+function seekTo(s,t){t=Math.max(0,Math.min(songDur(s)||t,t));if(P.el&&P.id===s.id)P.el.currentTime=t;V.pos=t;paintHunt(s);}
+function huntHalt(){if(HG.tm){clearTimeout(HG.tm);HG.tm=0;}HR.on=false;}
+function huntLoop(s){let c=null;if(HR.on){c=(s.hunt||[]).find(x=>x.id===HR.list[HR.i]);if(!c)HR.on=false;}if(!c)c=curSec(s);return c?{t0:c.a,t1:c.b,c}:null;}
+function addSec(s,a){const an=s.an,M=an.meter||4,i=Math.max(0,beatAt(an,a)),d=songDur(s);let b=an.beats[i+2*M];if(!(b>a+0.3))b=a+4;if(d)b=Math.min(b,d);if(b<=a+0.1){a=Math.max(0,b-2);}
+  const x={id:uid(),a:r2(a),b:r2(b),name:"",note:"",done:0};s.hunt=(s.hunt||[]).concat([x]);s.huntCur=x.id;touch(s);save();scheduleSync();return x;}
+function selectSec(s,id,seek){HR.on=false;s.huntCur=id;V.hFree=false;V.hint=null;save();const c=curSec(s);if(c&&seek){const pl=P.el&&!P.el.paused;seekTo(s,c.a);if(pl&&HG.tm){clearTimeout(HG.tm);HG.tm=0;P.el.play().catch(()=>{});}}renderSoft();}
+/* move a section's start or end; keeps at least 0.1 s between them */
+function setEdge(s,k,t,quiet){const c=curSec(s);if(!c){toast("Add a section first.");return;}const d=songDur(s)||1e9;t=r2(Math.max(0,Math.min(d,t)));
+  if(k==="a"){if(t>=c.b-0.1){const len=c.b-c.a;c.a=t;c.b=r2(Math.min(d,t+len));}else c.a=t;}
+  else{if(t<=c.a+0.1){toast("The end has to come after the start ("+fmtT(c.a)+").");return;}c.b=t;}
+  touch(s);save();scheduleSync();if(!quiet)toast((k==="a"?"Start ":"End ")+fmtT(t));renderSoft();}
+/* runs in the player's animation frame while a song plays on the Note hunt tab */
+function huntTick(s){const el=P.el;if(HG.tm||V.hFree)return;const L=huntLoop(s);if(!L)return;const t=el.currentTime;
+  if(t<L.t1-0.015)return; /* before the start counts as a run-up: it plays into the section */
+  if(HR.on){HR.rep++;if(HR.rep<HR.n){huntJump(L.t0);return;}
+    HR.rep=0;HR.i++;if(HR.i>=HR.list.length){if(pf.loop!==false)HR.i=0;else{HR.on=false;el.pause();toast("Played all the sections.");renderSoft();return;}}
+    const nx=huntLoop(s);if(!nx)return;s.huntCur=nx.c.id;const gap=nx.t0-L.t1;
+    if(!(HR.i>0&&gap>=-0.06&&gap<=0.35))huntJump(nx.t0); /* sections that join up play straight on, like the song */
+    renderSoft();return;}
+  if(pf.loop===false){el.pause();el.currentTime=L.t0;return;}
+  if(pf.hClimb&&pf.speed<1){pf.speed=Math.min(1,r2(pf.speed+.05));savePf();el.playbackRate=pf.speed;paintTransport();paintHuntSpeed();}
+  huntJump(L.t0);}
+function huntJump(t0){const el=P.el,g=+(pf.hGap||0);if(!g){el.currentTime=t0;return;}
+  el.pause();el.currentTime=t0;HG.tm=setTimeout(()=>{HG.tm=0;if(V.tab==="hunt")el.play().catch(()=>{});paintTransport();},g*1000);paintTransport();}
+async function huntRun(){const s=curSong();if(!s)return;const L=secsOf(s);if(!L.length)return;stopAll();if(!(await prepAudio(s))){toast("The song's audio isn't on this phone.");return;}
+  const a=Math.max(0,Math.min(V.hr.a,L.length-1)),b=Math.max(a,Math.min(V.hr.b,L.length-1));
+  HR.on=true;HR.list=L.slice(a,b+1).map(x=>x.id);HR.i=0;HR.rep=0;HR.n=pf.hrN||1;V.hFree=false;s.huntCur=HR.list[0];
+  P.el.currentTime=L[a].a;renderSoft();await playSong();}
+function huntFound(s){const c=curSec(s);if(!c)return;const pl=P.el&&!P.el.paused||!!HG.tm;HR.on=false;c.done=Date.now();
+  const L=secsOf(s),i=L.indexOf(c);let nx=L.slice(i+1).find(x=>!x.done)||L.slice(i+1)[0];
+  if(!nx){nx=addSec(s,c.b);toast("Found! Next section starts where this one ended: set its end.");}else toast("Found! On to section "+(L.indexOf(nx)+1)+".");
+  s.huntCur=nx.id;V.hint=null;V.hFree=false;if(pf.hClimb&&pf.hStart){pf.speed=pf.hStart;savePf();if(P.el)P.el.playbackRate=pf.speed;}
+  touch(s);save();scheduleSync();if(HG.tm){clearTimeout(HG.tm);HG.tm=0;}seekTo(s,nx.a);if(pl&&P.el&&P.el.paused)P.el.play().catch(()=>{});renderSoft();paintTransport();}
+/* waveform peaks, worked out once per song and kept on this phone */
+function waveOf(s){if(WV.id===s.id)return WV.pk;try{const v=localStorage.getItem("songlab-wave-"+s.id);if(v){const b=atob(v),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);WV={id:s.id,pk:a};return a;}}catch(e){}return null;}
+async function ensureWave(s){if(waveOf(s)||WVB===s.id||WVF[s.id]||V.noAudio)return;WVB=s.id;
+  try{const d=await decoded(s),bs=SR/WRATE,n=Math.ceil(d.L.length/bs),pk=new Float32Array(n);let mx=1e-6;
+    for(let i=0;i<n;i++){let m=0;const a=Math.floor(i*bs),b=Math.min(d.L.length,Math.floor((i+1)*bs));for(let j=a;j<b;j+=2){const v=Math.abs(d.L[j]+d.R[j]);if(v>m)m=v;}pk[i]=m;if(m>mx)mx=m;}
+    const out=new Uint8Array(n);for(let i=0;i<n;i++)out[i]=Math.round(Math.sqrt(pk[i]/mx)*255);
+    WV={id:s.id,pk:out};try{let b="";for(let i=0;i<n;i+=4096)b+=String.fromCharCode.apply(null,out.subarray(i,i+4096));localStorage.setItem("songlab-wave-"+s.id,btoa(b));}catch(e){}
+  }catch(e){WVF[s.id]=1;toast("Couldn't draw the waveform: "+(e&&e.message||e));}
+  finally{busy(null);WVB=null;}
+  if(V.song===s.id&&V.tab==="hunt"&&!HD)renderSoft();}
+function wvPath(pk,t0,t1,n,W,H){if(!pk)return "";const i0=Math.floor(t0*WRATE),span=Math.max(1,Math.ceil(t1*WRATE)-i0);n=Math.max(1,Math.min(n,span));const bw=W/n;let d="";
+  for(let k=0;k<n;k++){const a=i0+Math.floor(k*span/n),b=Math.max(a+1,i0+Math.floor((k+1)*span/n));let m=0;for(let i=Math.max(0,a);i<b&&i<pk.length;i++)if(pk[i]>m)m=pk[i];
+    const h=Math.max(1.5,m/255*(H/2-4)),x=k*bw+bw*.12;d+=`M${x.toFixed(1)} ${(H/2-h).toFixed(1)}h${(bw*.76).toFixed(1)}v${(2*h).toFixed(1)}h${(-bw*.76).toFixed(1)}z`;}
+  return d;}
+function huntHTML(s){const L=secsOf(s),c=curSec(s),dur=songDur(s)||1,pk=waveOf(s),ci=c?L.indexOf(c):-1;
+  if(!pk&&!V.noAudio&&!V.busy)setTimeout(()=>ensureWave(s),0);
+  if(!V.hr||V.hr.sid!==s.id)V.hr={sid:s.id,a:0,b:Math.max(0,ci)};V.hr.a=Math.min(V.hr.a,Math.max(0,L.length-1));V.hr.b=Math.min(Math.max(V.hr.b,V.hr.a),Math.max(0,L.length-1));
+  const nd=L.filter(x=>x.done).length;
+  /* whole song */
+  const OW=1000,OH=120;let ov=`<svg class="wv" id="hov" viewBox="0 0 ${OW} ${OH}" role="img" aria-label="The whole song: tap to jump, tap a section to work on it">`;
+  L.forEach((x,j)=>{const xa=x.a/dur*OW,xb=Math.max(xa+3,x.b/dur*OW),on=c&&x.id===c.id;
+    ov+=`<rect x="${xa.toFixed(1)}" y="0" width="${(xb-xa).toFixed(1)}" height="${OH}" fill="${on?"#f59e0b":x.done?"#22c55e":"#38bdf8"}" opacity="${on?.38:.22}"/><text x="${(xa+2).toFixed(1)}" y="16" font-size="15" font-weight="700" fill="${on?"#fbbf24":x.done?"#86efac":"#7dd3fc"}">${j+1}</text>`;});
+  ov+=pk?`<path d="${wvPath(pk,0,dur,250,OW,OH)}" fill="#8a877e"/>`:`<text x="${OW/2}" y="${OH/2+5}" font-size="16" text-anchor="middle" fill="#9a978e">${V.noAudio?"No audio on this phone":"Drawing the waveform…"}</text>`;
+  ov+=`<line id="hovP" x1="0" x2="0" y1="0" y2="${OH}" stroke="#f97316" stroke-width="3"/></svg>`;
+  const chips=`<div class="hsecs">${L.map((x,j)=>`<button type="button" data-hsec="${x.id}" class="${c&&x.id===c.id?"on":""}${x.done?" dn":""}${HR.on&&HR.list[HR.i]===x.id?" run":""}" title="${esc(x.name||"Section "+(j+1))}">${j+1}${x.done?" ✓":""}</button>`).join("")}<button type="button" class="add" data-hnew="1">+ New</button></div>`;
+  let panel="";
+  if(!c)panel=`<p class="tip">Play the song, and when the phrase you want begins, tap <b>+ New</b>. Then set its start and end exactly, loop it, and hunt its notes.</p>`;
+  else{const pad=Math.max(.6,(c.b-c.a)*.3),z0=Math.max(0,c.a-pad),z1=Math.min(dur,c.b+pad);V.hz={z0,z1};
+    const ZW=1000,ZH=340,X=t=>hzX(t),xa=X(c.a),xb=X(c.b),bins=Math.round((z1-z0)*WRATE),wp=wvPath(pk,z0,z1,Math.min(220,bins),ZW,ZH);
+    const handle=(k,x)=>`<g data-hh="${k}" id="hh_${k}" transform="translate(${x.toFixed(1)},0)"><rect x="-45" y="0" width="90" height="${ZH}" fill="transparent"/><line x1="0" x2="0" y1="0" y2="${ZH}" stroke="#fff" stroke-width="4"/>
+      <circle cx="0" cy="${ZH/2}" r="30" fill="#fff"/><text x="0" y="${ZH/2+10}" font-size="30" font-weight="800" text-anchor="middle" fill="#1c1b19">${k==="a"?"A":"B"}</text></g>`;
+    const zoom=`<svg class="wv" id="hz" viewBox="0 0 ${ZW} ${ZH}" role="img" aria-label="Section ${ci+1}: drag A and B to set its start and end"><defs><clipPath id="hzc"><rect id="hzcr" x="${xa.toFixed(1)}" y="0" width="${Math.max(1,xb-xa).toFixed(1)}" height="${ZH}"/></clipPath></defs>
+      <rect id="hzbg" x="${xa.toFixed(1)}" y="0" width="${Math.max(1,xb-xa).toFixed(1)}" height="${ZH}" fill="#f59e0b" opacity=".12"/>
+      ${pk?`<path d="${wp}" fill="#7a776f" transform="translate(${HZM},0) scale(${(ZW-2*HZM)/ZW},1)"/><g clip-path="url(#hzc)"><path d="${wp}" fill="#fbbf24" transform="translate(${HZM},0) scale(${(ZW-2*HZM)/ZW},1)"/></g>`:`<text x="${ZW/2}" y="${ZH/2}" font-size="26" text-anchor="middle" fill="#9a978e">Waveform coming…</text>`}
+      ${handle("a",xa)}${handle("b",xb)}<line id="hzP" x1="0" x2="0" y1="0" y2="${ZH}" stroke="#f97316" stroke-width="4"/></svg>`;
+    const SP=[.4,.5,.6,.75,.9,1];
+    const hint=V.hint&&V.hint.id===c.id?(V.hint.notes.length?(()=>{const pos=placeNotes(V.hint.notes),k=keyOf(s);
+        return `<div class="hint">${V.hint.notes.map((n,j)=>`<span>${esc(D.pcName(n.m%12,k))}${pos[j]?` <small>${SNAME[pos[j].s]}${pos[j].f}</small>`:""}</span>`).join("")}</div><div class="row"><button type="button" data-hhear="1">♪ Hear the hint</button></div>
+        <p class="tiny muted">A machine guess: often right, sometimes an octave off or with extra short notes. Small text = a string and fret to try.</p>`;})():`<p class="small muted">No clear melody found here. Try the other kind, or a section where the voice or the guitar is louder.</p>`):"";
+    panel=`<div class="hhead"><b>Section ${ci+1}${c.done?" ✓":""}</b><span class="htime" id="hRange">${fmtT(c.a)} – ${fmtT(c.b)} · ${(c.b-c.a).toFixed(2)} s</span></div>
+      <input type="text" id="hName" value="${esc(c.name||"")}" placeholder="Name it, e.g. Verse 1 · line 2 (optional)" aria-label="Section name">
+      <div class="wvbox">${zoom}</div>
+      <div class="hnow"><span id="hT">${fmtT(playhead(s))}</span><span class="tiny muted" style="text-align:right">${V.hFree?"Playing freely: tap a section to loop it":"Drag A and B, or mark them while it plays"}</span></div>
+      <div class="hmark"><button type="button" data-hset="a">⤒ Start here</button><button type="button" data-hset="b">⤓ End here</button></div>
+      <div class="hnudge"><span>A</span><button type="button" data-hn="a,-1" aria-label="Start earlier">◂</button><button type="button" data-hn="a,1" aria-label="Start later">▸</button>
+        <span>&nbsp;B</span><button type="button" data-hn="b,-1" aria-label="End earlier">◂</button><button type="button" data-hn="b,1" aria-label="End later">▸</button></div>
+      <p class="tiny muted">◂ ▸ move a point by 0.05 s. “Start here” allows for the moment it takes you to tap.</p>
+      <div class="hspd" id="hSpd">${SP.map(v=>`<button type="button" data-hspd="${v}" class="${Math.abs(pf.speed-v)<.001?"on":""}">${Math.round(v*100)}%</button>`).join("")}</div>
+      <label class="small"><input type="checkbox" data-pf="hClimb" ${pf.hClimb?"checked":""}> Speed up 5% each time round, up to 100%</label>
+      <div class="row small">Pause between loops: ${[0,1,2].map(g=>`<button type="button" data-hgap="${g}" class="${(+(pf.hGap||0))===g?"on":""}" style="padding:6px 10px">${g?g+" s":"none"}</button>`).join("")}</div>
+      <label class="small">Notes you found<input type="text" id="hNote" value="${esc(c.note||"")}" placeholder="e.g. E G A G E · B string 5–8" style="width:100%;margin-top:4px"></label>
+      <details class="more"${V.hint&&V.hint.id===c.id?" open":""}><summary class="small">Stuck? Ask Song Lab for a hint</summary>
+        <div class="row" style="margin-top:8px"><button type="button" class="${(pf.lmode||"vocal")==="vocal"?"on":""}" data-hmode="vocal">🎤 Vocal</button><button type="button" class="${pf.lmode==="lead"?"on":""}" data-hmode="lead">🎸 Guitar lead</button><button type="button" data-hhint="1" ${V.noAudio?"disabled":""}>Guess the notes</button></div>${hint}</details>
+      <button type="button" class="kpdone pri" data-hfound="1">✓ Found · next section</button>
+      <div class="row between">${c.done?`<button type="button" class="linkb" data-hundo="1">Not found yet</button>`:"<span></span>"}<button type="button" class="linkb danger" data-hdel="1">Delete this section</button></div>`;}
+  const opt=sel=>L.map((x,j)=>`<option value="${j}"${j===sel?" selected":""}>${j+1}${x.name?" · "+esc(x.name.slice(0,18)):""}</option>`).join("");
+  const run=L.length?`<section class="card"><h3>Play the sections one after another</h3>
+      <p class="tiny muted">Joins up what you've found, in song order, at the speed you've set. Sections that follow on from each other play straight through.</p>
+      <div class="row small">From <select class="hsel" id="hrFrom">${opt(V.hr.a)}</select> to <select class="hsel" id="hrTo">${opt(V.hr.b)}</select></div>
+      <div class="row small">Play each ${[1,2,3,4].map(n=>`<button type="button" data-hrn="${n}" class="${(pf.hrN||1)===n?"on":""}" style="padding:6px 11px">×${n}</button>`).join("")}</div>
+      <button type="button" class="${HR.on?"":"pri "}kpdone" data-hrun="1">${HR.on?`■ Stop · playing section ${L.findIndex(x=>x.id===HR.list[HR.i])+1}`:`▶ Play sections ${V.hr.a+1}–${V.hr.b+1}`}</button>
+      <p class="tiny muted">${pf.loop!==false?"Loop is on (🔁 below): it starts again from the first one.":"Loop is off: it stops after the last one."}</p></section>`:"";
+  return `<section class="card"><div class="row between"><h2>Note hunt</h2><span class="small muted">${nd} of ${L.length} found</span></div>
+      <div class="wvbox">${ov}</div>${chips}${panel}</section>${run}
+    <section class="card"><details class="more"><summary>How to hunt notes by ear</summary><ul class="small" style="margin:8px 0 0;padding-left:20px">
+      <li>Keep a section short: one phrase, 2–6 notes. Short loops are quicker to crack.</li>
+      <li>Loop it at 50–60% and hum it first. Then find the first note: sing it and slide along one string until the guitar matches.</li>
+      <li>Most vocal lines and solos stay in the song's scale (Key · practise shows it). Find the highest and lowest notes to see which shape the phrase sits in.</li>
+      <li>Rhythm first, pitch second: tap the rhythm on one string before hunting the notes.</li>
+      <li>When it's found, play it at 100% with the song, tap Found, and join it to the earlier sections with “Play the sections one after another”.</li></ul></details></section>`;}
+function paintHunt(s){if(!s)return;const t=playhead(s),dur=songDur(s)||1;
+  const o=$("hovP");if(o){const x=(t/dur*1000).toFixed(1);o.setAttribute("x1",x);o.setAttribute("x2",x);}
+  const z=$("hzP");if(z&&V.hz){const x=hzX(t);z.setAttribute("x1",x.toFixed(1));z.setAttribute("x2",x.toFixed(1));z.style.display=x<-2||x>1002?"none":"";}
+  const tt=$("hT");if(tt)tt.textContent=fmtT(t);}
+function paintHuntSpeed(){document.querySelectorAll("#hSpd [data-hspd]").forEach(b=>b.classList.toggle("on",Math.abs(pf.speed-(+b.dataset.hspd))<.001));}
+/* dragging A and B, and tapping the waveforms to jump */
+function svgTime(svg,clientX,t0,t1,m){const r=svg.getBoundingClientRect(),mm=(m||0)/1000*r.width;return t0+Math.max(0,Math.min(1,(clientX-r.left-mm)/(r.width-2*mm)))*(t1-t0);}
+/* the zoom view keeps a margin each side so A and B stay grabbable at the song's start and end */
+const HZM=45,hzX=t=>HZM+(t-V.hz.z0)/(V.hz.z1-V.hz.z0)*(1000-2*HZM);
+document.addEventListener("pointerdown",e=>{if(V.tab!=="hunt")return;const s=curSong();if(!s)return;
+  const svg=e.target.closest("#hz,#hov");if(!svg)return;const hh=e.target.closest("[data-hh]"),c=curSec(s);
+  HD={svg,k:hh?hh.dataset.hh:null,x0:e.clientX,y0:e.clientY,moved:false,id:c&&c.id,pid:e.pointerId};
+  if(hh){e.preventDefault();try{svg.setPointerCapture(e.pointerId);}catch(err){}}});
+document.addEventListener("pointermove",e=>{if(!HD||!HD.k||e.pointerId!==HD.pid)return;const s=curSong(),c=s&&curSec(s);if(!c||!V.hz)return;e.preventDefault();HD.moved=true;
+  let t=r2(svgTime(HD.svg,e.clientX,V.hz.z0,V.hz.z1,HZM));if(HD.k==="a")c.a=Math.min(t,r2(c.b-0.1));else c.b=Math.max(t,r2(c.a+0.1));
+  const X=hzX,xa=X(c.a),xb=X(c.b);
+  const g=$("hh_"+HD.k);if(g)g.setAttribute("transform",`translate(${(HD.k==="a"?xa:xb).toFixed(1)},0)`);
+  ["hzcr","hzbg"].forEach(id=>{const r=$(id);if(r){r.setAttribute("x",xa.toFixed(1));r.setAttribute("width",Math.max(1,xb-xa).toFixed(1));}});
+  const rg=$("hRange");if(rg)rg.textContent=`${fmtT(c.a)} – ${fmtT(c.b)} · ${(c.b-c.a).toFixed(2)} s`;},{passive:false});
+document.addEventListener("pointerup",e=>{if(!HD||e.pointerId!==HD.pid)return;const h=HD;HD=null;const s=curSong();if(!s)return;
+  if(h.k&&h.moved){touch(s);save();scheduleSync();renderSoft();return;}
+  if(Math.abs(e.clientX-h.x0)>10||Math.abs(e.clientY-h.y0)>10)return; /* a scroll, not a tap */
+  if(h.svg.id==="hov"){const t=svgTime(h.svg,e.clientX,0,songDur(s)||1),hit=secsOf(s).find(x=>t>=x.a&&t<=x.b);
+    if(hit){if(hit.id!==(curSec(s)||{}).id){HR.on=false;s.huntCur=hit.id;V.hint=null;save();}V.hFree=false;seekTo(s,t);renderSoft();}
+    else{V.hFree=true;seekTo(s,t);renderSoft();}return;}
+  if(V.hz){V.hFree=false;seekTo(s,svgTime(h.svg,e.clientX,V.hz.z0,V.hz.z1,HZM));}});
+document.addEventListener("pointercancel",()=>{if(HD&&HD.k&&HD.moved){const s=curSong();if(s){touch(s);save();scheduleSync();renderSoft();}}HD=null;});
+async function huntHint(){const s=curSong(),c=s&&curSec(s);if(!c)return;stopAll();
+  try{const d=await decoded(s),a=Math.max(0,Math.floor(c.a*SR)),b=Math.min(d.L.length,Math.ceil(c.b*SR));
+    if(b-a<SR*0.3)throw new Error("the section is too short");if(b-a>SR*40)throw new Error("keep the section under 40 seconds");
+    busy("Listening for the notes…",.6);const L=d.L.slice(a,b),R=d.R.slice(a,b),mode=pf.lmode||"vocal";
+    const r=await ask({cmd:"melody",L,R,sr:SR,opts:{mode,t0:a/SR,tune:s.an.tune}},[L.buffer,R.buffer]);
+    busy(null);V.hint={id:c.id,mode,notes:r.notes||[]};renderSoft();
+  }catch(e){busy(null);toast("Couldn't guess the notes: "+(e&&e.message||e));renderSoft();}}
+function hearNotes(N){if(!N||!N.length)return;stopAll();const c=ac(),t0=c.currentTime+.1,n0=N[0].t;N.forEach(n=>pluck(n.m,t0+(n.t-n0)/pf.speed,n.d/pf.speed*1.2,.2));
+  const end=N[N.length-1];TP.on=true;paintTransport();TP.tm=setTimeout(()=>{TP.on=false;flush();paintTransport();},((end.t+end.d-n0)/pf.speed)*1000+400);}
+
 /* ===================== transport ===================== */
 function paintTransport(){const tr=$("transport"),s=curSong();if(!s){tr.hidden=true;return;}tr.hidden=false;
-  const tabMode=V.tab==="tabs"&&V.tabId&&st.tabs[V.tabId],on=tabMode?TP.on||CI.on:(pf.src==="click"?CK.on:((P.el&&!P.el.paused)||CI.on));
-  const lbl=on?"■ Stop":tabMode?"▶ Tab":pf.src==="click"?"▶ Click":"▶ Play";
+  const tabMode=V.tab==="tabs"&&V.tabId&&st.tabs[V.tabId],hunt=V.tab==="hunt",
+    on=tabMode?TP.on||CI.on:hunt?((P.el&&!P.el.paused)||CI.on||!!HG.tm):(pf.src==="click"?CK.on:((P.el&&!P.el.paused)||CI.on));
+  const lbl=on?"■ Stop":tabMode?"▶ Tab":hunt?"▶ Play":pf.src==="click"?"▶ Click":"▶ Play";
   tr.innerHTML=`<div class="tin"><button type="button" class="play${on?" on":""}" data-tplay="1">${lbl}</button>
-    ${tabMode?"":`<button type="button" class="ic" data-src="1" title="Play the song, or chords with a click">${pf.src==="click"?"🥁":"🎧"}</button>`}
+    ${tabMode||hunt?"":`<button type="button" class="ic" data-src="1" title="Play the song, or chords with a click">${pf.src==="click"?"🥁":"🎧"}</button>`}
     <button type="button" class="ic${pf.loop!==false?" on":""}" data-tloop="1" title="Loop">🔁</button>
     <span class="sp"><button type="button" data-spd="-1" aria-label="Slower">−</button><span>${Math.round(pf.speed*100)}%</span><button type="button" data-spd="1" aria-label="Faster">+</button></span>
     <span class="tm" id="tTime"></span></div>`;paintTime();}
@@ -751,13 +925,17 @@ function wireAfter(){beatEls=[];barEls=[];lastNow=-2;
   const dq=$("dq");if(dq)dq.onkeydown=e=>{if(e.key==="Enter")driveSearch(dq.value.trim());};
   const tn=$("tabName");if(tn)tn.onchange=()=>{const t=st.tabs[V.tabId];if(t){t.name=tn.value.trim()||"Tab";touch(t);save();scheduleSync();}};
   const tb=$("tabBar0");if(tb)tb.onchange=()=>{const t=st.tabs[V.tabId];if(!t)return;const v=parseInt(tb.value,10);t.bar0=isNaN(v)?null:Math.max(0,v-1);touch(t);save();scheduleSync();renderSoft();};
+  const hn=$("hName");if(hn)hn.onchange=()=>{const s=curSong(),c=s&&curSec(s);if(c){c.name=hn.value.trim().slice(0,60);touch(s);save();scheduleSync();}};
+  const ht=$("hNote");if(ht)ht.onchange=()=>{const s=curSong(),c=s&&curSec(s);if(c){c.note=ht.value.trim().slice(0,200);touch(s);save();scheduleSync();}};
+  ["hrFrom","hrTo"].forEach(id=>{const e=$(id);if(e)e.onchange=()=>{V.hr[id==="hrFrom"?"a":"b"]=+e.value;if(V.hr.b<V.hr.a){if(id==="hrFrom")V.hr.b=V.hr.a;else V.hr.a=V.hr.b;}renderSoft();};});
+  {const s=curSong();if(s&&V.tab==="hunt")paintHunt(s);}
   const tp=$("tabBpm");if(tp)tp.onchange=()=>{const t=st.tabs[V.tabId];if(!t)return;const v=parseInt(tp.value,10);t.bpm=isNaN(v)?null:Math.max(30,Math.min(240,v));touch(t);save();scheduleSync();};
   paintKpad();}
-document.addEventListener("change",e=>{const c=e.target.closest("[data-pf]");if(c){pf[c.dataset.pf]=c.checked;savePf();}});
+document.addEventListener("change",e=>{const c=e.target.closest("[data-pf]");if(c){pf[c.dataset.pf]=c.checked;if(c.dataset.pf==="hClimb"&&c.checked)pf.hStart=pf.speed<1?pf.speed:.6;savePf();}});
 document.addEventListener("click",async e=>{let T=e.target.closest("button,.bc,[data-bar],[data-note],label");if(!T)return;
   if(T.classList.contains("bc")&&!V.edit)T=T.closest(".bar")||T; // outside "Fix chords" a chord tap is a bar tap
   const d=T.dataset,s=curSong();
-  if(d.open){V.song=d.open;V.tab="chords";V.loop=null;V.tabId=null;V.sel=null;V.draft=null;V.edit=false;V.loopSel=0;const x=st.songs[d.open];x.opened=Date.now();save();render();scrollTo(0,0);if(x)prepAudio(x).then(ok=>{if(!ok)renderSoft();});return;}
+  if(d.open){huntHalt();V.hFree=false;V.hint=null;V.pos=0;V.song=d.open;V.tab="chords";V.loop=null;V.tabId=null;V.sel=null;V.draft=null;V.edit=false;V.loopSel=0;const x=st.songs[d.open];x.opened=Date.now();save();render();scrollTo(0,0);if(x)prepAudio(x).then(ok=>{if(!ok)renderSoft();});return;}
   if(d.back){stopAll();flush();V.song=null;V.sel=null;render();scrollTo(0,0);return;}
   if(d.kpgo){if(KP.on)kpStop();else kpStart();return;}
   if(d.kpdone){kpDone();return;}
@@ -765,19 +943,38 @@ document.addEventListener("click",async e=>{let T=e.target.closest("button,.bc,[
   if(d.kpband){const was=KP.on;kpStop();pf.kpBand=!kpBand();savePf();renderSoft();if(was)kpStart();return;}
   if(d.kpbpm){const was=KP.on;kpStop();pf.kpLo=Math.max(20,Math.min(180,kpLo()+(+d.kpbpm)));savePf();renderSoft();if(was)kpStart();return;}
   if(d.simple){pf.simple=!pf.simple;savePf();V.edit=false;render();return;}
-  if(d.view){V.tab=d.view;V.sel=null;V.edit=false;V.loopSel=0;if(TP.on)stopTab();render();return;}
+  if(d.view){if(V.tab==="hunt"&&d.view!=="hunt")huntHalt();V.tab=d.view;V.sel=null;V.edit=false;V.loopSel=0;V.hFree=false;if(TP.on)stopTab();render();return;}
   if(d.drive){V.drive=V.drive?null:{};renderSoft();if(V.drive&&window.PosDrive&&PosDrive.connected())driveSearch("");return;}
   if(d.dconnect){try{await PosDrive.connect();}catch(err){toast("Couldn't connect Drive: "+err.message);}return;}
   if(d.dsearch){driveSearch(($("dq")||{}).value||"");return;}
   if(d.dpick){busy("Downloading from Google Drive…",.03);try{const b=await PosDrive.download(d.dpick);V.drive=null;await importBlob(b,d.dname,d.dpick);}catch(err){busy(null);toast("Couldn't download: "+err.message);}return;}
   /* transport */
+  if(d.tplay&&V.tab==="hunt"){
+    if(HG.tm||CI.on||(P.el&&!P.el.paused)){const wasRun=HR.on;stopAll();if(wasRun)renderSoft();return;}
+    playSong();return;}
   if(d.tplay){const tabMode=V.tab==="tabs"&&V.tabId;
     if(tabMode){if(TP.on||CI.on){if(CI.on&&CI.cancel)CI.cancel();stopTab();}else{if(pf.withSong&&st.tabs[V.tabId].bar0!=null&&s)await prepAudio(s);playTab(V.sel?V.sel.b:0);}return;}
     if(pf.src==="click"){CK.on?stopClicks():playClicks();return;}
     if(CI.on){CI.cancel();return;}if(P.el&&!P.el.paused){P.el.pause();return;}playSong();return;}
   if(d.src){stopAll();pf.src=pf.src==="click"?"song":"click";savePf();paintTransport();toast(pf.src==="click"?"Click mode: the chord chart with a steady click, no song":"Song mode: play along with the recording");return;}
   if(d.tloop){pf.loop=pf.loop===false;savePf();paintTransport();toast(pf.loop!==false?(V.loop||V.tab==="tabs"?"Loop on":"Loop on: pick bars with “Loop bars” in Chords"):"Loop off");return;}
-  if(d.spd){pf.speed=Math.max(.5,Math.min(1.25,Math.round((pf.speed+.05*Number(d.spd))*100)/100));savePf();if(P.el)P.el.playbackRate=pf.speed;paintTransport();return;}
+  if(d.spd){pf.speed=Math.max(.3,Math.min(1.5,Math.round((pf.speed+.05*Number(d.spd))*100)/100));pf.hStart=pf.speed;savePf();if(P.el)P.el.playbackRate=pf.speed;paintTransport();if(V.tab==="hunt")paintHuntSpeed();return;}
+  /* note hunt */
+  if(d.hsec&&s){selectSec(s,d.hsec,true);return;}
+  if(d.hnew&&s){HR.on=false;const t=playhead(s);addSec(s,t);V.hFree=false;V.hint=null;seekTo(s,t);renderSoft();toast("New section: set its start and end, then loop it.");return;}
+  if(d.hset&&s){setEdge(s,d.hset,playhead(s)-(d.hset==="a"?0.15*pf.speed:0));return;}
+  if(d.hn&&s){const [k,dir]=d.hn.split(","),c=curSec(s);if(c)setEdge(s,k,c[k]+0.05*Number(dir),true);return;}
+  if(d.hspd){pf.speed=+d.hspd;pf.hStart=pf.speed;savePf();if(P.el)P.el.playbackRate=pf.speed;paintTransport();paintHuntSpeed();return;}
+  if(d.hgap!=null){pf.hGap=+d.hgap;savePf();renderSoft();return;}
+  if(d.hfound&&s){huntFound(s);return;}
+  if(d.hundo&&s){const c=curSec(s);if(c){c.done=0;touch(s);save();scheduleSync();renderSoft();}return;}
+  if(d.hdel&&s){const c=curSec(s);if(c&&confirmTwice(T,"Delete section?")){const L=secsOf(s),i=L.indexOf(c);HR.on=false;s.hunt=(s.hunt||[]).filter(x=>x.id!==c.id);
+      const nx=L[i+1]||L[i-1];s.huntCur=nx?nx.id:null;touch(s);save();scheduleSync();renderSoft();}return;}
+  if(d.hrun&&s){if(HR.on){stopAll();renderSoft();}else huntRun();return;}
+  if(d.hrn){pf.hrN=+d.hrn;savePf();if(HR.on)HR.n=pf.hrN;renderSoft();return;}
+  if(d.hhint&&s){huntHint();return;}
+  if(d.hmode){pf.lmode=d.hmode;savePf();renderSoft();return;}
+  if(d.hhear&&V.hint){hearNotes(V.hint.notes);return;}
   /* chords */
   if(d.loopsel){V.loopSel=V.loopSel?0:1;renderSoft();return;}
   if(d.loopclear){V.loop=null;V.loopSel=0;renderSoft();return;}
