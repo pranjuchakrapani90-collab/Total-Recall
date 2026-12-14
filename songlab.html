@@ -157,6 +157,17 @@ table.ck tr.used td:nth-child(2){font-weight:750;color:var(--acc-ink)}
 .hspd{display:flex;gap:5px;flex-wrap:wrap}.hspd button{padding:7px 10px;font:700 13px var(--mono)}
 .hint{display:flex;gap:5px;flex-wrap:wrap}.hint span{font:650 13px var(--mono);background:#f1f0ec;border-radius:6px;padding:3px 7px}.hint span small{color:var(--muted);font-weight:500}
 select.hsel{padding:7px 8px;font-size:14px}
+.hhear{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.hhear button{padding:10px 4px;font-size:14px}
+.hdet{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.hdet[open]{display:flex;flex-direction:column;gap:10px}
+.hdet summary{cursor:pointer;font-weight:700;font-size:15px}.hdet summary span{font-weight:500;margin-left:6px}
+.htabw{overflow-x:auto;border:1px solid var(--line);border-radius:10px;padding:4px 4px 6px;background:#fff;-webkit-overflow-scrolling:touch}
+.htg{display:grid;grid-template-columns:16px repeat(var(--n),26px)}
+.htg .sn{font:600 10px var(--mono);color:var(--faint);display:flex;align-items:center;position:sticky;left:0;background:#fff;z-index:1}
+.htg .hbn{font:700 10px var(--mono);color:var(--muted);padding-left:2px;height:14px}
+.tc.bb{box-shadow:inset 2px 0 0 #9a978e}
+.hkp{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}.hkp button{padding:11px 0;font:700 16px var(--mono)}
+.hkp button.t{font:700 15px var(--body);background:#eef6fb;color:var(--acc-ink)}
+.hkp .kinfo{grid-column:1/-1;display:flex;justify-content:space-between;font:600 12px var(--body);color:var(--muted)}
 </style><link rel="stylesheet" href="studio-theme.css?v=20261213"></head><body class="gs-sl">
 <header><div class="hin">
   <div class="toprow"><a class="backlink" href="studio.html">← Guitar Studio</a><span id="syncLine" class="sbadge"></span></div>
@@ -339,8 +350,8 @@ async function prepAudio(s){if(P.id===s.id&&P.el)return true;stopAll();
   return true;}
 function loopRaf(){cancelAnimationFrame(P.raf);
   const f=()=>{const s=curSong();if(!P.el||P.el.paused){paintCursor(s,P.el?P.el.currentTime:0);if(s&&V.tab==="hunt")paintHunt(s);return;}
-    if(s&&V.tab==="hunt"){huntTick(s);paintHunt(s);}
-    else{const lt=pf.loop!==false&&loopTimes(s);if(lt&&P.el.currentTime>=lt.t1-0.015){P.el.currentTime=lt.t0;}}
+    if(s&&V.tab==="hunt"){huntTick(s);if(!P.el.paused)tabTick(s);paintHunt(s);}
+    else{if(P.el.volume!==1)P.el.volume=1;const lt=pf.loop!==false&&loopTimes(s);if(lt&&P.el.currentTime>=lt.t1-0.015){P.el.currentTime=lt.t0;}}
     paintCursor(s,P.el.currentTime);P.raf=requestAnimationFrame(f);};
   P.raf=requestAnimationFrame(f);}
 async function playSong(){const s=curSong();if(!s)return;if(!(await prepAudio(s))){toast("The song's audio isn't on this phone.");render();return;}
@@ -475,7 +486,7 @@ function sheet(html,wire){const el=document.createElement("div");el.className="s
 function render(){const s=curSong();if(V.song&&!s)V.song=null;
   $("app").innerHTML=V.song?songHTML(s):libHTML();
   wireAfter();paintTransport();paintTime();}
-function renderSoft(){const y=scrollY;render();scrollTo(0,y);}
+function renderSoft(){const y=scrollY,w=$("htabw"),sl=w?w.scrollLeft:0;render();scrollTo(0,y);const w2=$("htabw");if(w2&&sl)w2.scrollLeft=sl;}
 function libHTML(){const L=songs();
   return `${busyHTML()}<section class="card"><h2>Add a song</h2>
     <div class="add"><label>📱 From this phone<small>mp3, m4a, wav, opus…</small><input type="file" id="fileIn" accept="audio/*,video/mp4,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac" hidden></label>
@@ -834,33 +845,31 @@ function huntHTML(s){const L=secsOf(s),c=curSec(s),dur=songDur(s)||1,pk=waveOf(s
       <rect id="hzbg" x="${xa.toFixed(1)}" y="0" width="${Math.max(1,xb-xa).toFixed(1)}" height="${ZH}" fill="#f59e0b" opacity=".12"/>
       ${pk?`<path d="${wp}" fill="#7a776f" transform="translate(${HZM},0) scale(${(ZW-2*HZM)/ZW},1)"/><g clip-path="url(#hzc)"><path d="${wp}" fill="#fbbf24" transform="translate(${HZM},0) scale(${(ZW-2*HZM)/ZW},1)"/></g>`:`<text x="${ZW/2}" y="${ZH/2}" font-size="26" text-anchor="middle" fill="#9a978e">Waveform coming…</text>`}
       ${handle("a",xa)}${handle("b",xb)}<line id="hzP" x1="0" x2="0" y1="0" y2="${ZH}" stroke="#f97316" stroke-width="4"/></svg>`;
-    const SP=[.4,.5,.6,.75,.9,1];
-    const hint=V.hint&&V.hint.id===c.id?(V.hint.notes.length?(()=>{const pos=placeNotes(V.hint.notes),k=keyOf(s);
-        return `<div class="hint">${V.hint.notes.map((n,j)=>`<span>${esc(D.pcName(n.m%12,k))}${pos[j]?` <small>${SNAME[pos[j].s]}${pos[j].f}</small>`:""}</span>`).join("")}</div><div class="row"><button type="button" data-hhear="1">♪ Hear the hint</button></div>
-        <p class="tiny muted">A machine guess: often right, sometimes an octave off or with extra short notes. Small text = a string and fret to try.</p>`;})():`<p class="small muted">No clear melody found here. Try the other kind, or a section where the voice or the guitar is louder.</p>`):"";
+    const SP=[.4,.5,.6,.75,.9,1],gap=+(pf.hGap||0),hear=pf.hHear||"song",nN=Object.keys((c.tab&&c.tab.n)||{}).length;
     panel=`<div class="hhead"><b>Section ${ci+1}${c.done?" ✓":""}</b><span class="htime" id="hRange">${fmtT(c.a)} – ${fmtT(c.b)} · ${(c.b-c.a).toFixed(2)} s</span></div>
       <input type="text" id="hName" value="${esc(c.name||"")}" placeholder="Name it, e.g. Verse 1 · line 2 (optional)" aria-label="Section name">
       <div class="wvbox">${zoom}</div>
-      <div class="hnow"><span id="hT">${fmtT(playhead(s))}</span><span class="tiny muted" style="text-align:right">${V.hFree?"Playing freely: tap a section to loop it":"Drag A and B, or mark them while it plays"}</span></div>
-      <div class="hmark"><button type="button" data-hset="a">⤒ Start here</button><button type="button" data-hset="b">⤓ End here</button></div>
-      <div class="hnudge"><span>A</span><button type="button" data-hn="a,-1" aria-label="Start earlier">◂</button><button type="button" data-hn="a,1" aria-label="Start later">▸</button>
-        <span>&nbsp;B</span><button type="button" data-hn="b,-1" aria-label="End earlier">◂</button><button type="button" data-hn="b,1" aria-label="End later">▸</button></div>
-      <p class="tiny muted">◂ ▸ move a point by 0.05 s. “Start here” allows for the moment it takes you to tap.</p>
-      <div class="hspd" id="hSpd">${SP.map(v=>`<button type="button" data-hspd="${v}" class="${Math.abs(pf.speed-v)<.001?"on":""}">${Math.round(v*100)}%</button>`).join("")}</div>
-      <label class="small"><input type="checkbox" data-pf="hClimb" ${pf.hClimb?"checked":""}> Speed up 5% each time round, up to 100%</label>
-      <div class="row small">Pause between loops: ${[0,1,2].map(g=>`<button type="button" data-hgap="${g}" class="${(+(pf.hGap||0))===g?"on":""}" style="padding:6px 10px">${g?g+" s":"none"}</button>`).join("")}</div>
-      <label class="small">Notes you found<input type="text" id="hNote" value="${esc(c.note||"")}" placeholder="e.g. E G A G E · B string 5–8" style="width:100%;margin-top:4px"></label>
-      <details class="more"${V.hint&&V.hint.id===c.id?" open":""}><summary class="small">Stuck? Ask Song Lab for a hint</summary>
-        <div class="row" style="margin-top:8px"><button type="button" class="${(pf.lmode||"vocal")==="vocal"?"on":""}" data-hmode="vocal">🎤 Vocal</button><button type="button" class="${pf.lmode==="lead"?"on":""}" data-hmode="lead">🎸 Guitar lead</button><button type="button" data-hhint="1" ${V.noAudio?"disabled":""}>Guess the notes</button></div>${hint}</details>
-      <button type="button" class="kpdone pri" data-hfound="1">✓ Found · next section</button>
+      <div class="hnow"><span id="hT">${fmtT(playhead(s))}</span><span class="tiny muted" style="text-align:right">${V.hFree?"Playing freely: tap a section to loop it":"Drag A and B to set the section"}</span></div>
+      <div class="hhear" role="group" aria-label="What to hear">${[["song","🎧 Song"],["both","🎧+🎸 Both"],["tab","🎸 Tab only"]].map(([v,n])=>`<button type="button" data-hhear2="${v}" class="${hear===v?"on":""}">${n}</button>`).join("")}</div>
+      <details class="hdet" data-hopen="tab"${hOp("tab",true)}><summary>Tab <span class="muted small">${nN?nN+" note"+(nN>1?"s":""):"empty"}</span></summary><div id="htabBox">${htabInner(s,c)}</div></details>
+      <details class="hdet" data-hopen="mark"${hOp("mark")}><summary>Start &amp; end <span class="muted small">${fmtT(c.a)} – ${fmtT(c.b)}</span></summary>
+        <div class="hmark"><button type="button" data-hset="a">⤒ Start here</button><button type="button" data-hset="b">⤓ End here</button></div>
+        <div class="hnudge"><span>A</span><button type="button" data-hn="a,-1" aria-label="Start earlier">◂</button><button type="button" data-hn="a,1" aria-label="Start later">▸</button>
+          <span>&nbsp;B</span><button type="button" data-hn="b,-1" aria-label="End earlier">◂</button><button type="button" data-hn="b,1" aria-label="End later">▸</button></div>
+        <p class="tiny muted">Tap Start / End here while it plays. ◂ ▸ move a point by 0.05 s. “Start here” allows for the moment it takes you to tap.</p></details>
+      <details class="hdet" data-hopen="speed"${hOp("speed")}><summary>Speed &amp; loop <span class="muted small">${Math.round(pf.speed*100)}%${pf.hClimb?" · climbing":""}${gap?" · "+gap+" s pause":""}</span></summary>
+        <div class="hspd" id="hSpd">${SP.map(v=>`<button type="button" data-hspd="${v}" class="${Math.abs(pf.speed-v)<.001?"on":""}">${Math.round(v*100)}%</button>`).join("")}</div>
+        <label class="small"><input type="checkbox" data-pf="hClimb" ${pf.hClimb?"checked":""}> Speed up 5% each time round, up to 100%</label>
+        <div class="row small">Pause between loops: ${[0,1,2].map(g=>`<button type="button" data-hgap="${g}" class="${gap===g?"on":""}" style="padding:6px 10px">${g?g+" s":"none"}</button>`).join("")}</div></details>
+      <button type="button" class="kpdone pri" data-hfound="1">✓ Matches the song · next section</button>
       <div class="row between">${c.done?`<button type="button" class="linkb" data-hundo="1">Not found yet</button>`:"<span></span>"}<button type="button" class="linkb danger" data-hdel="1">Delete this section</button></div>`;}
   const opt=sel=>L.map((x,j)=>`<option value="${j}"${j===sel?" selected":""}>${j+1}${x.name?" · "+esc(x.name.slice(0,18)):""}</option>`).join("");
-  const run=L.length?`<section class="card"><h3>Play the sections one after another</h3>
-      <p class="tiny muted">Joins up what you've found, in song order, at the speed you've set. Sections that follow on from each other play straight through.</p>
+  const run=L.length?`<section class="card"><details class="more" data-hopen="run"${HR.on?" open":hOp("run")}><summary>Play the sections one after another</summary><div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+      <p class="tiny muted">Joins up what you've found, tabs included if you hear them, in song order, at the speed you've set. Sections that follow on from each other play straight through.</p>
       <div class="row small">From <select class="hsel" id="hrFrom">${opt(V.hr.a)}</select> to <select class="hsel" id="hrTo">${opt(V.hr.b)}</select></div>
       <div class="row small">Play each ${[1,2,3,4].map(n=>`<button type="button" data-hrn="${n}" class="${(pf.hrN||1)===n?"on":""}" style="padding:6px 11px">×${n}</button>`).join("")}</div>
       <button type="button" class="${HR.on?"":"pri "}kpdone" data-hrun="1">${HR.on?`■ Stop · playing section ${L.findIndex(x=>x.id===HR.list[HR.i])+1}`:`▶ Play sections ${V.hr.a+1}–${V.hr.b+1}`}</button>
-      <p class="tiny muted">${pf.loop!==false?"Loop is on (🔁 below): it starts again from the first one.":"Loop is off: it stops after the last one."}</p></section>`:"";
+      <p class="tiny muted">${pf.loop!==false?"Loop is on (🔁 below): it starts again from the first one.":"Loop is off: it stops after the last one."}</p></div></details></section>`:"";
   return `<section class="card"><div class="row between"><h2>Note hunt</h2><span class="small muted">${nd} of ${L.length} found</span></div>
       <div class="wvbox">${ov}</div>${chips}${panel}</section>${run}
     <section class="card"><details class="more"><summary>How to hunt notes by ear</summary><ul class="small" style="margin:8px 0 0;padding-left:20px">
@@ -869,6 +878,66 @@ function huntHTML(s){const L=secsOf(s),c=curSec(s),dur=songDur(s)||1,pk=waveOf(s
       <li>Most vocal lines and solos stay in the song's scale (Key · practise shows it). Find the highest and lowest notes to see which shape the phrase sits in.</li>
       <li>Rhythm first, pitch second: tap the rhythm on one string before hunting the notes.</li>
       <li>When it's found, play it at 100% with the song, tap Found, and join it to the earlier sections with “Play the sections one after another”.</li></ul></details></section>`;}
+/* ----- the section's tab: six strings (high e on top), one column per 16th note of the song's beat grid -----
+   c.tab.n = {"g,string":"fret"}, g = beat index × 4 + 16th, so notes keep their place when A or B moves */
+const hOp=(k,def)=>{const o=pf.hOpen||{};return (k in o?o[k]:!!def)?" open":"";};
+function secSteps(s,a,b){const an=s.an,B=an.beats,out=[];let i=Math.max(0,beatAt(an,a)-1);
+  for(;i<B.length&&B[i]<b;i++){const e=beatEnd(an,i);for(let q=0;q<4;q++){const t=B[i]+q/4*(e-B[i]);if(t>=a-0.02&&t<b-0.005)out.push({g:i*4+q,t,i,q,d:(e-B[i])/4});}}return out;}
+function htabInner(s,c){const S=secSteps(s,c.a,c.b),n=(c.tab&&c.tab.n)||{},M=s.an.meter||4,b0=s.an.bar0||0,sel=V.hcell&&V.hcell.id===c.id?V.hcell:null;
+  const lm=pf.lmode||"vocal",has=Object.keys(n).length;
+  const gen=`<div class="row"><button type="button" class="${lm==="vocal"?"on":""}" data-hmode="vocal">🎤 Vocal</button><button type="button" class="${lm==="lead"?"on":""}" data-hmode="lead">🎸 Lead</button>
+      <button type="button" class="pri" data-hhint="1" ${V.noAudio?"disabled":""}>✨ Write it from the song</button>${has?`<button type="button" class="linkb danger" data-hclr="1">Clear</button>`:""}</div>
+    <p class="tiny muted">Song Lab's guess is a start: often right, sometimes an octave off or with extra short notes. Play <b>Both</b> and fix it by ear until it matches the song.</p>`;
+  if(!S.length)return `<p class="small muted">No beats found in this section.</p>`+gen;
+  let g=`<div class="htg" style="--n:${S.length}"><span></span>${S.map(x=>`<span class="hbn">${x.q===0?(((x.i-b0)%M+M)%M+1):""}</span>`).join("")}`;
+  for(let si=0;si<6;si++){g+=`<span class="sn">${SNAME[si]}</span>`;
+    S.forEach(x=>{const v=n[x.g+","+si]||"",on=sel&&sel.g===x.g&&sel.s===si,col=sel&&sel.g===x.g,bar=x.q===0&&((x.i-b0)%M+M)%M===0;
+      g+=`<button type="button" class="tc${x.q===0?" bs":""}${bar?" bb":""}${on?" sel":col?" col":""}" data-hc="${x.g},${si}" data-g="${x.g}" aria-label="${SNAME[si]} string">${v?`<span>${esc(v)}</span>`:""}</button>`;});}
+  g+=`</div>`;
+  const v=sel?(n[sel.g+","+sel.s]||""):"";
+  const kp=sel?`<div class="hkp"><div class="kinfo"><span>${SNAME[sel.s]} string · ${fmtT((S.find(x=>x.g===sel.g)||{t:0}).t)}</span><span>${v?`fret <b>${esc(v)}</b>`:"empty"}</span></div>
+      ${["1","2","3","4","5"].map(k=>`<button type="button" data-hk="${k}">${k}</button>`).join("")}<button type="button" data-hk="del">⌫</button>
+      ${["6","7","8","9","0"].map(k=>`<button type="button" data-hk="${k}">${k}</button>`).join("")}<button type="button" data-hk="x">x</button>
+      ${["h","p","/","b","~"].map(k=>`<button type="button" class="t" data-hk="${esc(k)}">${esc(k)}</button>`).join("")}<button type="button" class="t" data-hk="done">Done</button>
+      <button type="button" data-hk="left">←</button><button type="button" data-hk="up">↑</button><button type="button" data-hk="down">↓</button><button type="button" data-hk="right">→</button><span></span><span></span></div>`
+    :`<p class="tiny muted">Tap a spot on a string, then the fret (tap two digits quickly for 10–24). Each column is a 16th note; the numbers are the beats, the darker line is the bar.</p>`;
+  const old=c.note&&!has?`<p class="tiny muted">Your earlier notes: ${esc(c.note)}</p>`:"";
+  return `<div class="htabw" id="htabw">${g}</div>${kp}${old}${gen}`;}
+function paintHTab(s,c){const box=$("htabBox");if(!box){renderSoft();return;}const w=$("htabw"),sl=w?w.scrollLeft:0;box.innerHTML=htabInner(s,c);
+  const w2=$("htabw");if(w2){w2.scrollLeft=sl;const e=w2.querySelector(".tc.sel");if(e){const r=e.getBoundingClientRect(),R=w2.getBoundingClientRect();if(r.left<R.left+20)w2.scrollLeft-=R.left+20-r.left;else if(r.right>R.right-10)w2.scrollLeft+=r.right-R.right+10;}}
+  const sm=box.closest("details")&&box.closest("details").querySelector("summary span"),nN=Object.keys((c.tab&&c.tab.n)||{}).length;if(sm)sm.textContent=nN?nN+" note"+(nN>1?"s":""):"empty";HT.k="";}
+let hLast={t:0,cell:""};
+function hKey(s,c,k){const sel=V.hcell;if(!sel)return;c.tab=c.tab||{n:{}};const n=c.tab.n,id=sel.g+","+sel.s;let v=n[id]||"",ch=false;
+  const S=secSteps(s,c.a,c.b),ix=Math.max(0,S.findIndex(x=>x.g===sel.g));
+  const mv=(dc,ds)=>{const j=Math.max(0,Math.min(S.length-1,ix+dc));if(S[j])V.hcell={id:c.id,g:S[j].g,s:Math.max(0,Math.min(5,sel.s+ds))};hLast={t:0,cell:""};};
+  if(k==="done")V.hcell=null;
+  else if(k==="left")mv(-1,0);else if(k==="right")mv(1,0);else if(k==="up")mv(0,-1);else if(k==="down")mv(0,1);
+  else if(k==="del"){v=v.length>1?v.slice(0,-1):"";if(v)n[id]=v;else delete n[id];hLast={t:0,cell:""};ch=true;}
+  else if(k==="x"){n[id]="x";ch=true;}
+  else if(/^[0-9]$/.test(k)){const now=Date.now(),m=/^(\d+)$/.exec(v);
+    if(m&&hLast.cell===id&&now-hLast.t<1500&&Number(v+k)<=24)v=v+k;else v=k;n[id]=v;hLast={t:now,cell:id};ch=true;
+    const mp=cellPitch(sel.s,v);if(mp!=null)pluck(mp,ac().currentTime+.01,.6,.22);}
+  else{const m=/^(\d+|x)?(.*)$/.exec(v);if(!m||!m[1])return;v=m[2]===k?m[1]:m[1]+k;n[id]=v;ch=true;}
+  if(ch){touch(s);save();scheduleSync();}paintHTab(s,c);}
+/* Song Lab's guess of the notes, written straight into the tab */
+function tabFromNotes(s,c,notes){const S=secSteps(s,c.a,c.b),n={};if(!S.length)return 0;const pos=placeNotes(notes);let k=0;
+  notes.forEach((nt,i)=>{const p=pos[i];if(!p)return;let best=S[0],bd=1e9;S.forEach(x=>{const d=Math.abs(x.t-nt.t);if(d<bd){bd=d;best=x;}});
+    let si=p.s,f=p.f;if(n[best.g+","+si]){const alt=OPEN.findIndex((o,ss)=>!n[best.g+","+ss]&&nt.m-o>=0&&nt.m-o<=22);if(alt<0)return;si=alt;f=nt.m-OPEN[alt];}
+    n[best.g+","+si]=String(f);k++;});
+  c.tab={n};return k;}
+/* sounding the tab with the song (Both) or on its own (Tab only), and its moving column */
+const HT={k:"",ev:[],S:[],last:-1,g:null};
+function tabTick(s){const el=P.el,L=huntLoop(s);if(!el||!L)return;const c=L.c,hear=pf.hHear||"song",vol=hear==="tab"?0:1;if(el.volume!==vol)el.volume=vol;
+  const k=c.id+":"+s.upd+":"+c.a+":"+c.b;if(HT.k!==k){HT.k=k;HT.S=secSteps(s,c.a,c.b);const n=(c.tab&&c.tab.n)||{};
+    HT.ev=HT.S.map(x=>{const ms=[];for(let si=0;si<6;si++){const m=cellPitch(si,n[x.g+","+si]||"");if(m!=null)ms.push(m);}return {t:x.t,d:x.d,ms};}).filter(e=>e.ms.length);}
+  const now=el.currentTime;
+  if(hear!=="song"){if(now<HT.last-0.1||now>HT.last+0.5)HT.last=now-0.02;const hi=now+0.04,sp=pf.speed||1;
+    HT.ev.forEach(e=>{if(e.t>HT.last&&e.t<=hi){const at=ac().currentTime+Math.max(0,(e.t-now)/sp);e.ms.forEach(m=>pluck(m,at,Math.min(1.6,e.d*3/sp),.26));}});HT.last=hi;}
+  else HT.last=now;
+  let g=null;for(const x of HT.S){if(x.t<=now+0.01)g=x.g;else break;}if(now>=c.b)g=null;
+  if(g!==HT.g){document.querySelectorAll("#htabw .tc.now").forEach(e=>e.classList.remove("now"));HT.g=g;
+    if(g!=null){const els=document.querySelectorAll(`#htabw .tc[data-g="${g}"]`);els.forEach(e=>e.classList.add("now"));
+      const w=$("htabw");if(w&&els[0]&&!V.hcell){const r=els[0].getBoundingClientRect(),R=w.getBoundingClientRect();if(r.left<R.left||r.right>R.right-30)w.scrollLeft+=r.left-R.left-60;}}}}
 function paintHunt(s){if(!s)return;const t=playhead(s),dur=songDur(s)||1;
   const o=$("hovP");if(o){const x=(t/dur*1000).toFixed(1);o.setAttribute("x1",x);o.setAttribute("x2",x);}
   const z=$("hzP");if(z&&V.hz){const x=hzX(t);z.setAttribute("x1",x.toFixed(1));z.setAttribute("x2",x.toFixed(1));z.style.display=x<-2||x>1002?"none":"";}
@@ -901,8 +970,9 @@ async function huntHint(){const s=curSong(),c=s&&curSec(s);if(!c)return;stopAll(
     if(b-a<SR*0.3)throw new Error("the section is too short");if(b-a>SR*40)throw new Error("keep the section under 40 seconds");
     busy("Listening for the notes…",.6);const L=d.L.slice(a,b),R=d.R.slice(a,b),mode=pf.lmode||"vocal";
     const r=await ask({cmd:"melody",L,R,sr:SR,opts:{mode,t0:a/SR,tune:s.an.tune}},[L.buffer,R.buffer]);
-    busy(null);V.hint={id:c.id,mode,notes:r.notes||[]};renderSoft();
-  }catch(e){busy(null);toast("Couldn't guess the notes: "+(e&&e.message||e));renderSoft();}}
+    busy(null);const k=tabFromNotes(s,c,r.notes||[]);touch(s);save();scheduleSync();pf.hOpen={...(pf.hOpen||{}),tab:true};if(k)pf.hHear="both";savePf();V.hcell=null;HT.k="";renderSoft();
+    toast(k?`Tab written: ${k} notes. Play with “Both” on and fix it by ear.`:"No clear melody found here. Try the other kind (vocal / lead), or a louder part.");
+  }catch(e){busy(null);toast("Couldn't write the tab: "+(e&&e.message||e));renderSoft();}}
 function hearNotes(N){if(!N||!N.length)return;stopAll();const c=ac(),t0=c.currentTime+.1,n0=N[0].t;N.forEach(n=>pluck(n.m,t0+(n.t-n0)/pf.speed,n.d/pf.speed*1.2,.2));
   const end=N[N.length-1];TP.on=true;paintTransport();TP.tm=setTimeout(()=>{TP.on=false;flush();paintTransport();},((end.t+end.d-n0)/pf.speed)*1000+400);}
 
@@ -943,7 +1013,7 @@ document.addEventListener("click",async e=>{let T=e.target.closest("button,.bc,[
   if(d.kpband){const was=KP.on;kpStop();pf.kpBand=!kpBand();savePf();renderSoft();if(was)kpStart();return;}
   if(d.kpbpm){const was=KP.on;kpStop();pf.kpLo=Math.max(20,Math.min(180,kpLo()+(+d.kpbpm)));savePf();renderSoft();if(was)kpStart();return;}
   if(d.simple){pf.simple=!pf.simple;savePf();V.edit=false;render();return;}
-  if(d.view){if(V.tab==="hunt"&&d.view!=="hunt")huntHalt();V.tab=d.view;V.sel=null;V.edit=false;V.loopSel=0;V.hFree=false;if(TP.on)stopTab();render();return;}
+  if(d.view){if(V.tab==="hunt"&&d.view!=="hunt"){huntHalt();if(P.el)P.el.volume=1;}V.hcell=null;V.tab=d.view;V.sel=null;V.edit=false;V.loopSel=0;V.hFree=false;if(TP.on)stopTab();render();return;}
   if(d.drive){V.drive=V.drive?null:{};renderSoft();if(V.drive&&window.PosDrive&&PosDrive.connected())driveSearch("");return;}
   if(d.dconnect){try{await PosDrive.connect();}catch(err){toast("Couldn't connect Drive: "+err.message);}return;}
   if(d.dsearch){driveSearch(($("dq")||{}).value||"");return;}
@@ -972,7 +1042,11 @@ document.addEventListener("click",async e=>{let T=e.target.closest("button,.bc,[
       const nx=L[i+1]||L[i-1];s.huntCur=nx?nx.id:null;touch(s);save();scheduleSync();renderSoft();}return;}
   if(d.hrun&&s){if(HR.on){stopAll();renderSoft();}else huntRun();return;}
   if(d.hrn){pf.hrN=+d.hrn;savePf();if(HR.on)HR.n=pf.hrN;renderSoft();return;}
-  if(d.hhint&&s){huntHint();return;}
+  if(d.hhint&&s){const c=curSec(s);if(c&&c.tab&&Object.keys(c.tab.n||{}).length&&!confirmTwice(T,"Replace your tab?"))return;huntHint();return;}
+  if(d.hhear2){pf.hHear=d.hhear2;savePf();HT.last=-1;if(P.el&&pf.hHear!=="tab")P.el.volume=1;document.querySelectorAll("[data-hhear2]").forEach(b=>b.classList.toggle("on",b.dataset.hhear2===pf.hHear));return;}
+  if(d.hc&&s){const c=curSec(s);if(!c)return;const [g,si]=d.hc.split(",").map(Number);V.hcell={id:c.id,g,s:si};hLast={t:0,cell:""};paintHTab(s,c);return;}
+  if(d.hk&&s){const c=curSec(s);if(c)hKey(s,c,d.hk);return;}
+  if(d.hclr&&s){const c=curSec(s);if(c&&confirmTwice(T,"Clear the tab?")){c.tab={n:{}};V.hcell=null;touch(s);save();scheduleSync();paintHTab(s,c);}return;}
   if(d.hmode){pf.lmode=d.hmode;savePf();renderSoft();return;}
   if(d.hhear&&V.hint){hearNotes(V.hint.notes);return;}
   /* chords */
@@ -1004,6 +1078,7 @@ document.addEventListener("click",async e=>{let T=e.target.closest("button,.bc,[
   if(d.scale){pf.scale=d.scale;savePf();renderSoft();return;}
   if(d.keyfix&&s){keySheet(s);return;}
 });
+document.addEventListener("toggle",e=>{const d=e.target;if(!d||!d.dataset||!d.dataset.hopen)return;const o=pf.hOpen||{};if(o[d.dataset.hopen]===d.open)return;pf.hOpen={...o,[d.dataset.hopen]:d.open};savePf();},true);
 document.addEventListener("keydown",e=>{if(!V.sel||V.tab!=="tabs"||/INPUT|TEXTAREA/.test(document.activeElement&&document.activeElement.tagName||""))return;
   const map={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up",ArrowDown:"down",Backspace:"del",Delete:"del",Escape:"done",Enter:"done"};
   const k=map[e.key]||(/^[0-9xhpb~r\/\\]$/.test(e.key)?e.key:null);if(k){e.preventDefault();keypress(k);}});
