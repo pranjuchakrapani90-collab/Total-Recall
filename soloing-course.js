@@ -19,10 +19,15 @@ function tnI(c,ch,nr){const ts=tensionSet(ch);let b=cl(c,nr),bd=1e9;c.P.forEach(
 /* pad a bar with a rest to exactly 4 beats (48 steps), or trim it */
 function bar(items){const out=[];let t=0;for(const x of items){if(!x||x.d<=0)continue;if(t+x.d>48){const d=48-t;if(d>0)out.push({...x,d});t=48;break;}out.push(x);t+=x.d;}if(t<48)out.push(R(48-t));return out;}
 /* split a long note list into bars */
-function bars(list){const out=[];let cur=[],t=0;list.forEach(x=>{let d=x.d;while(d>0){const room=48-t,take=Math.min(room,d);cur.push({...x,d:take});t+=take;d-=take;if(t===48){out.push(cur);cur=[];t=0;}}});if(cur.length)out.push(cur);return out;}
+/* a note that crosses a barline is split for the tab, but the second piece is tied (tie:1): it is not struck again, the first piece rings on through it */
+function bars(list){const out=[];let cur=[],t=0;list.forEach(x=>{let d=x.d,k=0;while(d>0){const room=48-t,take=Math.min(room,d);cur.push(k&&!x.r?{...x,d:take,tie:1}:{...x,d:take});k++;t+=take;d-=take;if(t===48){out.push(cur);cur=[];t=0;}}});if(cur.length)out.push(cur);return out;}
 /* a line: start index, then steps through the shape */
-function line(c,i0,steps,durs,x){let i=i0;return steps.map((s,j)=>{i=cl(c,i+s);return N_(c,i,durs[j%durs.length],x&&x[j]);});}
-const ex=(c,ch,bs,more)=>({key:c.k,ch:ch.slice(0,bs.length).concat(Array(Math.max(0,bs.length-ch.length)).fill(ch[ch.length-1])),bars:bs.map(bar),info:c.info+(more?" · "+more:"")});
+function line(c,i0,steps,durs,x){let i=i0;return steps.map((s,j)=>{let n=i+s;if(s&&(n<0||n>c.N-1))n=i-s; /* at the edge of the shape, turn back rather than strike the same note again */
+  i=cl(c,n);return N_(c,i,durs[j%durs.length],x&&x[j]);});}
+const ex=(c,ch,bs,more)=>{const B=bs.map(bar);landTie(B);return {key:c.k,ch:ch.slice(0,bs.length).concat(Array(Math.max(0,bs.length-ch.length)).fill(ch[ch.length-1])),bars:B,info:c.info+(more?" · "+more:"")};};
+/* a phrase that steps onto a note and then lands long on that same note: the landing rings on from the step (tied), not picked a second time */
+function landTie(B){const f=[];B.forEach(b=>b.forEach(n=>f.push(n)));let i=f.length-1;while(i>=0&&f[i].r)i--;const z=f[i],p=f[i-1];
+  if(z&&p&&!p.r&&z.d>=24&&p.s===z.s&&p.f===z.f&&!z.b&&!p.b&&!z.sl)z.tie=1;}
 const I=n=>Array(n).fill(0);
 /* root to root: every scale or arpeggio run starts on a root and ends on a root, covering the whole shape:
    lowest root -> top -> bottom -> back up to that root (down=true: highest root -> bottom -> top -> back down to it) */
@@ -46,14 +51,18 @@ const C=[
   why:"Every solo in this course lives inside a shape. Knowing where the roots are means you always know where home is.",
   ex:[{t:"Up the shape",how:"Start on the lowest root, climb to the top of the shape, come all the way down to the lowest note, then walk back up to the root. One note per beat. Say 'root' each time you hit a dark dot.",gen:v=>{const c=cx(v);return ex(c,I(8),bars(rr(c.P).map((p,i,a)=>nt(p,i===a.length-1?H:Q))));}},
       {t:"Down the shape",how:"Start on the highest root, go down to the lowest note, climb to the top, then come back down to that root. Keep the beat steady.",gen:v=>{const c=cx(v);return ex(c,I(8),bars(rr(c.P,true).map((p,i,a)=>nt(p,i===a.length-1?H:Q))));}},
-      {t:"Root to root",how:"From one root up to the next root and back, in eighth notes.",gen:v=>{const c=cx(v),r=c.P.findIndex(p=>p.deg===0),up=c.P.slice(r,r+8);return ex(c,I(2),bars([...up,...up.slice(0,7).reverse()].map(p=>nt(p,E)).concat([nt(up[0],E)])));}},
+      {t:"Root to root",how:"From one root up to the next root and back, in eighth notes.",gen:v=>{const c=cx(v),r=c.P.findIndex(p=>p.deg===0),up=c.P.slice(r,r+8);return ex(c,I(2),bars([...up,...up.slice(0,7).reverse()].map((p,i,a)=>nt(p,i===a.length-1?Q:E))));}},
       {t:"Only the roots",how:"Find every root in the shape and play just those, two beats each.",gen:v=>{const c=cx(v),rs=c.P.filter(p=>p.deg===0);return ex(c,I(2),bars([...rs,...rs.slice().reverse()].map(p=>nt(p,H,{v:1}))));}},
-      {t:"Thirds up and down",how:"Skip one note each time: 1-3, 2-4, 3-5… Start on the lowest root, go up the shape, all the way back down, then up again to land on the root, in eighth notes.",gen:v=>{const c=cx(v),r=Math.max(0,c.P.findIndex(p=>p.deg===0)),u=[];for(let i=r;i+2<c.N;i++)u.push(c.P[i],c.P[i+2]);const d=[];for(let i=c.N-1;i-2>=0;i--)d.push(c.P[i],c.P[i-2]);for(let i=0;i<r;i++)d.push(c.P[i],c.P[i+2]);return ex(c,I(8),bars([...u,...d].map(p=>nt(p,E)).concat([nt(c.P[r],H)])));}},
+      {t:"Thirds up and down",how:"Skip one note each time: 1-3, 2-4, 3-5… Start on the lowest root, go up the shape, all the way back down, then up again to land on the root, in eighth notes.",gen:v=>{const c=cx(v),r=Math.max(0,c.P.findIndex(p=>p.deg===0)),u=[];for(let i=r;i+2<c.N;i++)u.push(c.P[i],c.P[i+2]);
+        /* turn round without striking a note twice: down from the second-highest note, and back up from the second-lowest */
+        const d=[];for(let i=c.N-2;i-2>=0;i--)d.push(c.P[i],c.P[i-2]);for(let i=1;i<r;i++)d.push(c.P[i],c.P[i+2]);
+        const L=[...u,...d].map(p=>nt(p,E)),z=L[L.length-1];if(z&&z.s===c.P[r].s&&z.f===c.P[r].f)z.d=H;else L.push(nt(c.P[r],H));return ex(c,I(8),bars(L));}},
       {t:"Chord tones only",how:"Only the 1, 3 and 5 of the key (the notes of the I chord) up and down the shape. These are the safest landing notes in any solo.",gen:v=>{const c=cx(v),t=c.P.filter(p=>[0,2,4].includes(p.deg));return ex(c,I(4),bars(rr(t).map((p,i,a)=>nt(p,i===a.length-1?H:Q,p.deg===0?{ac:1}:null))));}}]},
  {id:"1.2",t:"Play in time",what:"Playing exactly with the band: starting together, staying together, stopping together.",
   why:"Time is the first thing a listener hears. Simple notes in perfect time sound better than fancy notes out of time.",
   ex:[{t:"One note, four beats",how:"The root on every beat for two bars, then rest two bars. Start exactly with the band after the count-in.",gen:v=>{const c=cx(v),r=dI(c,0,lo(c));return ex(c,I(4),[Array(4).fill(0).map(()=>N_(c,r,Q)),Array(4).fill(0).map(()=>N_(c,r,Q,{v:1})),[],[]]);}},
-      {t:"Eighths up and down",how:"Four notes up and four down in eighth notes, every bar the same.",gen:v=>{const c=cx(v),i=lo(c);return ex(c,I(4),Array(4).fill(0).map(()=>line(c,i,[0,1,1,1,-1,-1,-1,0],[E])));}},
+      {t:"Eighths up and down",how:"From the root up to the 5th and back in eighth notes, every bar the same; the last bar lands on the root.",gen:v=>{const c=cx(v),rs=c.P.map((p,i)=>i).filter(i=>c.P[i].deg===0),i=rs.find(j=>j+4<=c.N-1)??rs[0];
+        return ex(c,I(4),[0,1,2].map(()=>line(c,i,[0,1,1,1,1,-1,-1,-1],[E])).concat([line(c,i,[0,1,1,1,-1,-1,-1],[E,E,E,E,E,E,Q])]));}},
       {t:"Stop together",how:"One bar of notes, one bar of silence. The silence has to be exact too.",gen:v=>{const c=cx(v),i=mid(c);return ex(c,I(4),[line(c,i,[0,1,1,-2],[Q]),[],line(c,i,[0,-1,-1,2],[Q]),[]]);}}]},
  {id:"1.3",t:"Three-note melodies",what:"Melodies made from only three neighbouring notes of the shape.",
   why:"Limits free you up. With three notes you can only make music with rhythm and order, and that's exactly what you need to learn first.",
@@ -63,8 +72,8 @@ const C=[
       {t:"Your three, your rhythm",how:"Play the example, then mute 🎸 and make up your own rhythms with the same three notes.",gen:v=>{const c=cx(v),i=mid(c);return ex(c,I(4),[line(c,i,[0,1,-1,1,1],[E,E,Q,E,E+Q]),line(c,i,[2,-2],[H,H]),line(c,i,[0,0,1,1],[E,E,Q,H]),line(c,i,[2,-1,-1],[Q,E,E+H],[0,0,{v:1}])]);}}]},
  {id:"1.4",t:"Ending on the root",what:"Short phrases that come to rest on the root.",
   why:"The root sounds like home. Ending a phrase there tells the listener 'that sentence is finished'.",
-  ex:[{t:"Step down to the root",how:"Four notes stepping down, landing long on the root.",gen:v=>{const c=cx(v),r=dI(c,0,mid(c));return ex(c,I(4),[line(c,r+3,[0,-1,-1,-1],[Q,Q,Q,Q]),line(c,r,[0],[W],[{v:1}]),line(c,r+3,[0,-1,-1,-1],[E,E,Q,H],[0,0,0,{v:1}]),[]]);}},
-      {t:"Step up to the root",how:"From below up into the root.",gen:v=>{const c=cx(v),r=dI(c,0,mid(c));return ex(c,I(4),[line(c,r-3,[0,1,1,1],[Q,Q,Q,Q]),line(c,r,[0],[W],[{v:1}]),line(c,r-2,[0,1,1],[E,E,DQ+Q],[0,0,{v:1}]),[]]);}},
+  ex:[{t:"Step down to the root",how:"Four notes stepping down, landing long on the root.",gen:v=>{const c=cx(v),r=dI(c,0,mid(c));return ex(c,I(4),[line(c,r+3,[0,-1,-1,-1],[Q,Q,Q,Q]),line(c,r,[0],[W],[{v:1,tie:1}]),line(c,r+3,[0,-1,-1,-1],[E,E,Q,H],[0,0,0,{v:1}]),[]]);}},
+      {t:"Step up to the root",how:"From below up into the root.",gen:v=>{const c=cx(v),r=dI(c,0,mid(c));return ex(c,I(4),[line(c,r-3,[0,1,1,1],[Q,Q,Q,Q]),line(c,r,[0],[W],[{v:1,tie:1}]),line(c,r-2,[0,1,1],[E,E,DQ+Q],[0,0,{v:1}]),[]]);}},
       {t:"Around and home",how:"Wander a little, then come home to the root at the end of each two bars.",gen:v=>{const c=cx(v),r=dI(c,0,mid(c));return ex(c,I(4),[line(c,r,[0,2,1,-1],[Q,Q,E,DQ]),line(c,r+1,[0,1,-2,-1],[Q,Q,Q,Q]),line(c,r,[-1,-1,2,1,1],[E,E,Q,Q,Q]),line(c,r+1,[0,-1],[Q,DQ+Q+E],[0,{v:1}])]);}}]}]},
 
 {n:2,t:"Rhythm and space",goal:"Make simple notes interesting with rests, note lengths, off-beats and triplets.",lessons:[
@@ -185,7 +194,7 @@ const C=[
   why:"Steps keep a melody singable; leaps keep it interesting. Balancing them is a basic rule of good melody.",
   ex:[{t:"Leap up, step down",how:"Jump up a few notes, then walk back down.",gen:v=>{const c=cx(v),i=lo(c);return ex(c,I(4),[0,1,0,1].map(b=>line(c,i+b,[0,4,-1,-1],[Q,Q,Q,Q],[0,{ac:1},0,b?{v:1}:0])));}},
       {t:"Leap down, step up",how:"The mirror image.",gen:v=>{const c=cx(v),i=hi(c);return ex(c,I(4),[0,1,0,1].map(b=>line(c,i-b,[0,-4,1,1],[Q,Q,Q,Q])));}},
-      {t:"Arpeggio leaps",how:"Leaps between chord tones sound complete without stepping back.",gen:v=>{const c=cx(v),cs=ctSet(0),L=c.P.map((p,i)=>i).filter(i=>cs.has(c.P[i].deg));const a=L.slice(1,5);return ex(c,I(4),[a.map(i=>N_(c,i,Q)),[N_(c,a[3],W,{v:1})],a.slice().reverse().map(i=>N_(c,i,Q)),[N_(c,a[0],W,{v:1})]]);}}]},
+      {t:"Arpeggio leaps",how:"Leaps between chord tones sound complete without stepping back.",gen:v=>{const c=cx(v),cs=ctSet(0),L=c.P.map((p,i)=>i).filter(i=>cs.has(c.P[i].deg));const a=L.slice(1,5);return ex(c,I(4),[a.map(i=>N_(c,i,Q)),[N_(c,a[3],W,{v:1,tie:1})],a.slice().reverse().map(i=>N_(c,i,Q)),[N_(c,a[0],W,{v:1,tie:1})]]);}}]},
  {id:"7.4",t:"One peak",what:"The highest note of a phrase or solo, played once, on a strong beat.",
   why:"A single, well-placed peak is the moment people remember. Hitting the top note over and over wastes it.",
   ex:[{t:"Climb to one peak",how:"Climb for three bars, hit the top note once on beat 1, then come down.",gen:v=>{const c=cx(v),i=lo(c),top=c.N-1;return ex(c,I(4),[line(c,i,[0,1,1,1],[Q]),line(c,i+3,[0,1,-1,1,1],[Q,E,E,Q,Q]),[N_(c,top,H,{v:2,ac:1}),...line(c,top,[-1,-1],[Q,Q])],line(c,top-3,[0,-1,-1],[Q,Q,H],[0,0,{v:1}])]);}},
@@ -295,7 +304,7 @@ function miniFret(ex){const ns=[];ex.bars.forEach(b=>b.forEach(n=>{if(!n.r){ns.p
   Object.values(uniq).forEach(n=>{const r=role(n),col=r===0?"#172033":r===1?"#059669":r===2?"#2563eb":"#fff",tc=r>=0?"#fff":"#334155";
     g+=`<circle cx="${L+(n.f-lo0-.5)*cw}" cy="${Tp+(n.s-1)*G}" r="8" fill="${col}" stroke="${r>=0?col:"#94a3b8"}"/><text x="${L+(n.f-lo0-.5)*cw}" y="${Tp+(n.s-1)*G+3}" font-size="8" font-weight="700" text-anchor="middle" fill="${tc}">${nn(OPEN[n.s]+n.f,ex.key)}</text>`;});
   return g+`</svg><p class="small muted" style="margin:0">Notes in this example. Over the first chord: <b style="color:#172033">root</b> · <b style="color:#059669">3rd</b> · <b style="color:#2563eb">5th</b> · white = other notes.</p>`;}
-function exTab(ex,id){const lab=n=>(n.ac?">":"")+(n.sl?"/":"")+(n.h?"h":"")+n.f+(n.b?(n.bt==="r"?"br":n.bt==="p"?"pb":"b"):"")+(n.v?["","~","≈","-~"][n.v]:"")+(n.st?".":"");
+function exTab(ex,id){const lab=n=>n.tie?"("+n.f+")":(n.ac?">":"")+(n.sl?"/":"")+(n.h?"h":"")+n.f+(n.b?(n.bt==="r"?"br":n.bt==="p"?"pb":"b"):"")+(n.v?["","~","≈","-~"][n.v]:"")+(n.st?".":"");
   return `<div class="bars">${ex.bars.map((br,b)=>{const Wd=160,Tp=8,G=9,x=p=>6+p/48*(Wd-12),bl=beatLayer(br,Wd,Tp,G,x),Hh=bl.H;let pos=0,g=bl.bg;
     for(let s=1;s<=6;s++)g+=`<line x1="2" x2="${Wd-2}" y1="${Tp+(s-1)*G}" y2="${Tp+(s-1)*G}" stroke="#e2e8f0"/>`;
     br.forEach(n=>{if(!n.r){const y=Tp+(n.s-1)*G,l=lab(n);(n.tr||[]).forEach(q=>{const yy=Tp+(q.s-1)*G;g+=`<rect x="${x(pos)-1}" y="${yy-5.5}" width="${String(q.f).length*5.6+2}" height="10" fill="#fff"/><text x="${x(pos)}" y="${yy+3}" font-size="9.5" font-weight="700" font-family="ui-monospace,Menlo,monospace" fill="#7c3aed">${q.f}</text>`;});

@@ -432,7 +432,12 @@ function scheduleLoop(ts){const src=play.src,spb=play.spb;
     if(ui.band!==false){for(let q=0;q<4;q++){const t=bt+q*spb;if(q%2===0)kick(t);else snare(t);hat(t,q===0);hat(t+spb/2,false);}
       pl(ch.bass,bt,spb*1.8,.55,700);pl(ch.bass,bt+2*spb,spb*1.8,.5,700);
       [0,2].forEach(q=>ch.tones.forEach((m,j)=>pl(m,bt+q*spb+j*.014,spb*1.7,.16,2400)));}
-    if(ui.lead!==false&&src.bars){let pos=0;(src.bars[b]||[]).forEach(n=>{const t=bt+pos/(BAR/4)*spb,dur=n.d/(BAR/4)*spb;if(!n.r)leadEv(n,t,dur);pos+=n.d;});}}}
+    if(ui.lead!==false&&src.bars){let pos=0;(src.bars[b]||[]).forEach((n,j)=>{const t=bt+pos/(BAR/4)*spb;pos+=n.d;if(n.r||tiedOn(src,b,j))return;
+      /* a note tied over the barline rings on: the tied pieces that follow add to its length instead of being struck again */
+      let d=n.d;for(let bb=b,jj=j+1;bb<=play.b;bb++,jj=0){const L=src.bars[bb]||[];let go=true;for(;jj<L.length;jj++){if(tiedOn(src,bb,jj))d+=L[jj].d;else{go=false;break;}}if(!go)break;}
+      leadEv(n,t,d/(BAR/4)*spb);});}}}
+/* is this note a tie, held on from the same note just before it (not struck again)? */
+function tiedOn(src,b,j){const n=(src.bars[b]||[])[j];if(!n||!n.tie||n.r)return false;const p=j>0?src.bars[b][j-1]:(src.bars[b-1]||[]).slice(-1)[0];return !!p&&!p.r&&p.s===n.s&&p.f===n.f;}
 function preview(n){audio();load();leadEv(n,ctx.currentTime+.02,.6);}
 function previewBar(b){if(play)return;start(b,b);const tok=play;setTimeout(()=>{if(play===tok)stop();},(60/S().tempo)*8*1000+400);}
 
@@ -771,7 +776,7 @@ function syncCard(){const on=!!syncCode();return `<section class="card"><div cla
 render();setSync(syncCode()?"busy":"off");cloudSync().then(ch=>{if(ch&&!play)render();});
 </script>
 <script src="triad-course.js?v=20261020d"></script>
-<script src="soloing-course.js?v=20261028"></script>
+<script src="soloing-course.js?v=20261214"></script>
 <script>render();</script>
 <script src="metro.js?v=20261101"></script><script>GSMetro.mount({here:"sc",name:"Soloing Course",bar:"#transport",into:".tin",after:".pri",meter:"4",bpm:70,
   credit:(s,fin)=>{const k=dkey(new Date());st.days[k]=(st.days[k]||0)+s;save(!fin);},stopPage:()=>{if(play){stop();render();}}});</script>
