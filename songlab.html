@@ -50,8 +50,28 @@ input[type=text],input[type=number],input[type=search],select{font:500 15px var(
 .seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:4px;position:sticky;top:0;z-index:20}
 .seg button{background:none;border-radius:10px;padding:10px 4px;color:var(--muted);font-size:13.5px;line-height:1.2}
 /* drum metronome */
-#dmCard{background:#262522;color:#eee;border-color:#262522}#dmCard h3{color:#fff}#dmCard .muted{color:#a9a69d}#dmCard .linkb{color:#c9c6bd}
-#dmCard button{background:#3a3934;color:#eee}#dmCard button.on{background:#2f7ea6;color:#fff}#dmCard button.pri{background:var(--acc)}
+:is(#dmCard,#mcCard){background:#262522;color:#eee;border-color:#262522}:is(#dmCard,#mcCard) h3{color:#fff;margin:0}:is(#dmCard,#mcCard) .muted{color:#a9a69d}:is(#dmCard,#mcCard) .linkb{color:#c9c6bd}
+:is(#dmCard,#mcCard) button{background:#3a3934;color:#eee}:is(#dmCard,#mcCard) button.on{background:#2f7ea6;color:#fff}:is(#dmCard,#mcCard) button.pri{background:var(--acc)}
+/* Drums and Pure metronome: each a section you tap to open or close */
+details.dsec>summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;margin:-4px 0;padding:4px 0;-webkit-tap-highlight-color:transparent}
+details.dsec>summary::-webkit-details-marker{display:none}
+details.dsec>summary h3{flex:1}details.dsec>summary .chev{width:10px;height:10px;border-right:2.5px solid #c9c6bd;border-bottom:2.5px solid #c9c6bd;transform:rotate(45deg);margin:0 6px 4px 2px;transition:transform .15s;flex:none}
+details.dsec[open]>summary .chev{transform:rotate(-135deg);margin-bottom:-4px}
+details.dsec[open]>summary{margin-bottom:10px}details.dsec>.dsb{display:flex;flex-direction:column;gap:12px}
+.dsec .live{font:700 11px var(--body);background:#2f7ea6;color:#fff;border-radius:8px;padding:2px 7px}
+/* pure metronome */
+.mtempo{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px}.mtempo .col{display:flex;flex-direction:column;gap:8px}.mtempo .col:last-child{align-items:flex-end}
+.mtempo .col button{width:64px;padding:12px 0;font:700 19px var(--mono);color:#7dc3e6!important;background:none!important;border:1.5px solid #6f6c64}
+.mtempo .big{text-align:center}.mtempo .big b{display:block;font:300 58px/1 var(--body);color:#fff}.mtempo .big span{font-size:13px;color:#a9a69d}
+.mgw{overflow-x:auto;margin:0 -4px;padding:2px 4px}
+.mg{display:grid;grid-template-columns:repeat(var(--n),minmax(22px,1fr));gap:4px;min-width:calc(var(--n)*26px)}
+#mcCard .mc{aspect-ratio:1;min-width:0;padding:0;border-radius:3px;background:#3a3934;border:0}
+#mcCard .mc.b0:not([data-mcol="0"]){margin-left:5px}
+#mcCard .mc.on3{background:#e8893a}#mcCard .mc.on2{background:#e2cf35}#mcCard .mc.on1{background:#74b9d6}
+#mcCard .mc.now{outline:2px solid #fff;outline-offset:1px}
+.mset{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center;font:600 13px var(--body);color:#c9c6bd}
+.mset .sp{display:flex;justify-content:center;align-items:center;gap:6px;margin-top:5px}.mset .sp button{padding:6px 11px}.mset b{font:400 24px var(--body);color:#fff;min-width:1.2em}
+.mset button.tap{margin-top:5px;padding:8px 14px;font-size:14px}
 .dgr{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}.dgr button{flex:none;flex-direction:column;gap:1px;padding:8px 12px}.dgr small{font:600 11px var(--body);opacity:.75}
 .dvel{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.dvel button{padding:10px 4px;font-size:14px;gap:7px}.dvel i.dc{width:16px;height:16px;border-radius:3px;flex:none}
 .dgw{overflow-x:auto;margin:0 -4px;padding:0 4px}
@@ -388,7 +408,7 @@ function drumsHTML(s){const p=dmPat(s),n=dmCols(p),W=p.beats*p.sub,mode=pf.dmMod
     return `<button type="button" class="dc v${v}${j%p.sub===0?" b0":""}${j%W===0&&j?" bar":""}" style="--c:${DRC[k]}" data-dc="${k}:${j}" data-col="${j}" aria-label="${esc(name)} step ${j+1}${v!=="0"?" "+DM_VEL[+v-1][1]:""}"></button>`;}).join("");}).join("");
   const at=G.length&&/^g\d/.test(p.src||"")?G[+p.src.slice(1)]:null;
   const where=at?`Read from the recording: plays in ${at.count} ${at.bars>1?"2-bar runs":"bars"}, starting at bar ${at.at.slice(0,6).map(u=>u+1).join(", ")}${at.at.length>6?"…":""}.`:"";
-  return `<section class="card" id="dmCard"><div class="row between"><h3>Drum metronome</h3><span class="small muted">${p.sub===3?"triplet feel":"straight"} · ${p.beats}/4</span></div>
+  return `<section class="card" id="dmCard"><details class="dsec" data-dsec="drums"${dsOpen("drums")?" open":""}><summary><h3>Drums</h3>${DM.on?`<span class="live">playing</span>`:""}<span class="small muted">${p.sub===3?"triplet feel":"straight"} · ${p.beats}/4</span><i class="chev"></i></summary><div class="dsb">
     ${G.length?`<div class="dgr">${chips}</div><p class="tiny muted">${where} Tap a groove to load it; tap a step to change it.</p>`
       :dkOk(s)?`<p class="tiny muted">No steady drum groove found in the recording, so a basic beat is set up. Shape it to the song by tapping steps.</p>`
       :`<p class="tiny muted">${V.noAudio?"This song's audio isn't on this phone, so its drums can't be read here. A basic beat is set up.":"The song's drums haven't been read yet."}</p>${V.noAudio?"":`<div class="row"><button type="button" class="pri" data-dmread="1">Read the song's drums</button></div>`}`}
@@ -399,7 +419,48 @@ function drumsHTML(s){const p=dmPat(s),n=dmCols(p),W=p.beats*p.sub,mode=pf.dmMod
       <span>Bars <span class="sp"><button type="button" data-dmbars="-1">−</button><b>${p.bars}</b><button type="button" data-dmbars="1">+</button></span></span></div>
     <div class="row between"><span class="tiny muted">Song tempo ${Math.round(s.an.bpm)} bpm${dmBpm(s)!==Math.round(s.an.bpm)?` · <button type="button" class="linkb" data-dmsongbpm="1">use it</button>`:""}</span>
       ${G.length&&p.src==="edit"?`<button type="button" class="linkb" data-dmg="0">back to the song's groove</button>`:`<button type="button" class="linkb" data-dmclear="1">clear all</button>`}</div>
-    <details class="more"><summary>What the rows are</summary><p class="tiny muted">${DR.map(([k,nm])=>`<b>${k}</b> ${esc(nm)}`).join(" · ")}. Ghost = soft, Accent = hard, Flam = a soft grace hit just before. Kick, snare, closed hi-hat and toms are recorded drums (downloaded once); the rest are synthesised. The recording gives kick, snare, closed and open hi-hat and crash; toms, ride and the others are there for you to add.</p></details></section>`;}
+    <details class="more"><summary>What the rows are</summary><p class="tiny muted">${DR.map(([k,nm])=>`<b>${k}</b> ${esc(nm)}`).join(" · ")}. Ghost = soft, Accent = hard, Flam = a soft grace hit just before. Kick, snare, closed hi-hat and toms are recorded drums (downloaded once); the rest are synthesised. The recording gives kick, snare, closed and open hi-hat and crash; toms, ride and the others are there for you to add.</p></details></div></details></section>`+metroHTML(s);}
+/* ===================== Pure metronome (17 Dec 2026): a plain click like his Android metronome app's grid view =====================
+   Beats/bar × clicks/beat columns, three rows of loudness per click (top accent, middle normal, bottom soft; empty = silent).
+   Shares the Drums tempo of the song, and only one of Drums / Pure metronome plays at a time. Time playing counts toward the goal. */
+const MC_LV=[[3,"Accent"],[2,"Normal"],[1,"Soft"]];
+function mcCfg(){const m=pf.mc||{},beats=Math.max(1,Math.min(12,+m.beats||4)),sub=Math.max(1,Math.min(6,+m.sub||1)),n=beats*sub;let lv=String(m.lv||"");
+  if(lv.length!==n)lv=[...Array(n)].map((_,j)=>j===0?"3":j%sub===0?"2":"0").join("");return {beats,sub,lv};}
+function mcSet(c){pf.mc={beats:c.beats,sub:c.sub,lv:c.lv};savePf();}
+/* new beats/clicks: keep what each beat's clicks were, new clicks start silent, new beats start normal */
+function mcReshape(c,beats,sub){const o=[];for(let b=0;b<beats;b++)for(let u=0;u<sub;u++){const old=b<c.beats&&u<c.sub?c.lv[b*c.sub+u]:null;o.push(old!=null?old:(u===0?(b===0?"3":"2"):"0"));}
+  return {beats,sub,lv:o.join("")};}
+const dsOpen=k=>{const o=pf.dsOpen||{drums:true,metro:false};return !!o[k];};
+const dsWhich=()=>pf.dsWhich==="metro"?"metro":"drums";
+function mcClick(t,lvl){const c=ac(),f=lvl===3?2000:lvl===2?1500:1150,v=lvl===3?1:lvl===2?.62:.3;
+  [[f,.7],[f*1.5,.22]].forEach(([fr,pk])=>{const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.value=fr;
+    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(pk*v,t+.001);g.gain.exponentialRampToValueAtTime(.0001,t+.06);o.connect(g).connect(c.destination);o.start(t);o.stop(t+.08);});}
+const MC={on:false,i:0,next:0,tm:0,q:[],cur:-1,taps:[]};
+function mcStart(){const s=curSong();if(!s)return;stopAll();const c=ac();Object.assign(MC,{on:true,sid:s.id,i:0,q:[],cur:-1,next:c.currentTime+.12});wake(true);
+  MC.tm=setInterval(()=>{if(!MC.on)return;const s2=curSong();if(!s2||s2.id!==MC.sid){mcStop();return;}const C=mcCfg(),n=C.lv.length,sp=60/dmBpm(s2)/C.sub;
+    while(MC.next<c.currentTime+.15){const j=MC.i%n,v=+C.lv[j];if(v)mcClick(MC.next,v);MC.q.push([MC.next,j]);MC.next+=sp;MC.i=(j+1)%n;}
+    while(MC.q.length&&MC.q[0][0]<=c.currentTime){const [,j]=MC.q.shift();mcPaint(j);}},20);
+  paintTransport();mcLive();}
+function mcStop(){if(!MC.on)return;MC.on=false;clearInterval(MC.tm);MC.q=[];mcPaint(-1);wake(false);flush();paintTransport();mcLive();}
+function mcPaint(j){if(MC.cur===j)return;document.querySelectorAll(".mg .now").forEach(e=>e.classList.remove("now"));MC.cur=j;if(j<0)return;document.querySelectorAll(`.mg [data-mcol="${j}"]`).forEach(e=>e.classList.add("now"));}
+/* the small "playing" tag on each section's bar, so a closed section still shows it is the one sounding */
+function mcLive(){[["drums",DM.on],["metro",MC.on]].forEach(([k,on])=>{const sm=document.querySelector(`details[data-dsec="${k}"]>summary`);if(!sm)return;
+  const tag=sm.querySelector(".live");if(on&&!tag)sm.querySelector("h3").insertAdjacentHTML("afterend",`<span class="live">playing</span>`);if(!on&&tag)tag.remove();});}
+const TEMPO_NAMES=[[40,"Grave"],[60,"Largo"],[66,"Larghetto"],[76,"Adagio"],[108,"Andante"],[120,"Moderato"],[156,"Allegro"],[176,"Vivace"],[200,"Presto"],[999,"Prestissimo"]];
+const tempoName=b=>(TEMPO_NAMES.find(([m])=>b<m)||[0,""])[1];
+function metroHTML(s){const C=mcCfg(),n=C.lv.length,b=dmBpm(s);
+  const rows=MC_LV.map(([L,nm])=>[...Array(n)].map((_,j)=>`<button type="button" class="mc${+C.lv[j]===L?" on"+L:""}${j%C.sub===0?" b0":""}" data-mc="${j}:${L}" data-mcol="${j}" aria-label="Click ${j+1} ${nm}"></button>`).join("")).join("");
+  return `<section class="card" id="mcCard"><details class="dsec" data-dsec="metro"${dsOpen("metro")?" open":""}><summary><h3>Pure metronome</h3>${MC.on?`<span class="live">playing</span>`:""}<span class="small muted">${C.beats}/4${C.sub>1?" · "+C.sub+" a beat":""}</span><i class="chev"></i></summary><div class="dsb">
+    <div class="mgw"><div class="mg" style="--n:${n}">${rows}</div></div>
+    <p class="tiny muted">Tap a square to set that click: top row accent, middle normal, bottom soft. Tap a lit square again to silence the click.</p>
+    <div class="mtempo"><div class="col"><button type="button" data-dmbpm="-1">-1</button><button type="button" data-dmbpm="-5">-5</button></div>
+      <div class="big"><b id="mcBpm">${b}</b><span id="mcName">${tempoName(b)}</span></div>
+      <div class="col"><button type="button" data-dmbpm="1">+1</button><button type="button" data-dmbpm="5">+5</button></div></div>
+    <div class="mset"><div>Beats/bar<div class="sp"><button type="button" data-mcbeats="-1">−</button><b>${C.beats}</b><button type="button" data-mcbeats="1">+</button></div></div>
+      <div>Clicks/beat<div class="sp"><button type="button" data-mcsub="-1">−</button><b>${C.sub}</b><button type="button" data-mcsub="1">+</button></div></div>
+      <div>Tap tempo<div><button type="button" class="tap" data-mctap="1">Tap</button></div></div></div>
+    <div class="row between"><span class="tiny muted">Same tempo as Drums · song ${Math.round(s.an.bpm)} bpm${b!==Math.round(s.an.bpm)?` · <button type="button" class="linkb" data-dmsongbpm="1">use it</button>`:""}</span>
+      <button type="button" class="pri" data-mcgo="1">${MC.on?"■ Stop":"▶ Start"}</button></div></div></details></section>`;}
 
 /* ===================== music helpers ===================== */
 const keyOf=s=>s&&(s.keyFix||(s.an&&s.an.key))||{pc:0,mode:"maj"};
@@ -442,7 +503,7 @@ function shapeSVG(name){const sh=shapeOf(name);if(!sh)return "";const fr=sh.fret
 
 /* ===================== time: every second something is playing counts ===================== */
 let lastTick=performance.now(),wasPlaying=false,dirty=false,goalToastDay=null;
-function playingNow(){return (P.el&&!P.el.paused)||!!CK.on||!!TP.on||!!CI.on||!!(KP&&KP.on)||!!(typeof DM!=="undefined"&&DM.on);}
+function playingNow(){return (P.el&&!P.el.paused)||!!CK.on||!!TP.on||!!CI.on||!!(KP&&KP.on)||!!(typeof DM!=="undefined"&&DM.on)||!!(typeof MC!=="undefined"&&MC.on);}
 function credit(sec){const k=dkey(new Date());st.days[k]=r1((st.days[k]||0)+sec);if(V.song)st.ss[V.song]=r1((st.ss[V.song]||0)+sec);dirty=true;}
 setInterval(()=>{const now=performance.now(),dt=(now-lastTick)/1000;lastTick=now;const pl=playingNow();
   if(pl&&wasPlaying)credit(Math.min(dt,90)); // a gap while the phone slept doesn't count
@@ -531,7 +592,7 @@ function playTab(fromBar){const t=st.tabs[V.tabId],s=curSong();if(!t||!s)return;
 function soundCol(t,c,at){const b=t.bars[c.bar];if(!b)return;const bpm=(t.bpm||(curSong()||{an:{bpm:90}}).an.bpm)*pf.speed;
   for(let s=0;s<6;s++){const cell=b.n[c.col+","+s];if(!cell)continue;const m=cellPitch(s,cell);if(m!=null)pluck(m,at,60/bpm*1.6,.2);}}
 function stopTab(){if(!TP.on)return;TP.on=false;clearInterval(TP.tm);cancelAnimationFrame(TP.raf);if(P.el&&!P.el.paused)P.el.pause();wake(false);paintTabCol(null);flush();paintTransport();}
-function stopAll(){if(CI.on&&CI.cancel)CI.cancel();huntHalt();if(P.el&&!P.el.paused)P.el.pause();stopClicks();stopTab();kpStop();dmStop();}
+function stopAll(){if(CI.on&&CI.cancel)CI.cancel();huntHalt();if(P.el&&!P.el.paused)P.el.pause();stopClicks();stopTab();kpStop();dmStop();mcStop();}
 
 let WL=null;async function wake(on){try{if(on&&!WL&&navigator.wakeLock){WL=await navigator.wakeLock.request("screen");WL.addEventListener("release",()=>{WL=null;});}else if(!on&&WL&&!playingNow()){await WL.release();WL=null;}}catch(e){}}
 
@@ -1106,13 +1167,14 @@ function hearNotes(N){if(!N||!N.length)return;stopAll();const c=ac(),t0=c.curren
 /* ===================== transport ===================== */
 function paintTransport(){const tr=$("transport"),s=curSong();if(!s){tr.hidden=true;return;}tr.hidden=false;
   const tabMode=V.tab==="tabs"&&V.tabId&&st.tabs[V.tabId],hunt=V.tab==="hunt",
-    dmT=V.tab==="drums",on=dmT?DM.on:tabMode?TP.on||CI.on:hunt?((P.el&&!P.el.paused)||CI.on||!!HG.tm):(pf.src==="click"?CK.on:((P.el&&!P.el.paused)||CI.on));
-  const lbl=on?"■ Stop":dmT?"▶ Drums":tabMode?"▶ Tab":hunt?"▶ Play":pf.src==="click"?"▶ Click":"▶ Play";
+    dmT=V.tab==="drums",mcT=dmT&&(MC.on||(!DM.on&&dsWhich()==="metro")),on=dmT?(DM.on||MC.on):tabMode?TP.on||CI.on:hunt?((P.el&&!P.el.paused)||CI.on||!!HG.tm):(pf.src==="click"?CK.on:((P.el&&!P.el.paused)||CI.on));
+  const lbl=on?"■ Stop":dmT?(mcT?"▶ Click":"▶ Drums"):tabMode?"▶ Tab":hunt?"▶ Play":pf.src==="click"?"▶ Click":"▶ Play";
   tr.innerHTML=`<div class="tin"><button type="button" class="play${on?" on":""}" data-tplay="1">${lbl}</button>
     ${tabMode||hunt||dmT?"":`<button type="button" class="ic" data-src="1" title="Play the song, or chords with a click">${pf.src==="click"?"🥁":"🎧"}</button>`}
     ${dmT?`<span class="sp"><button type="button" data-dmbpm="-1" aria-label="Slower">−</button><span id="tDm">${dmBpm(s)} bpm</span><button type="button" data-dmbpm="1" aria-label="Faster">+</button></span>`:`<button type="button" class="ic${pf.loop!==false?" on":""}" data-tloop="1" title="Loop">🔁</button>
     <span class="sp"><button type="button" data-spd="-1" aria-label="Slower">−</button><span>${Math.round(pf.speed*100)}%</span><button type="button" data-spd="1" aria-label="Faster">+</button></span>`}
-    <span class="tm" id="tTime"></span></div>`;paintTime();}
+    <span class="tm" id="tTime"></span></div>`;paintTime();
+  if(dmT){mcLive();const g=document.querySelector("[data-mcgo]");if(g)g.textContent=MC.on?"■ Stop":"▶ Start";}}
 
 /* ===================== events ===================== */
 function wireAfter(){beatEls=[];barEls=[];lastNow=-2;
@@ -1128,6 +1190,11 @@ function wireAfter(){beatEls=[];barEls=[];lastNow=-2;
   {const s=curSong();if(s&&V.tab==="hunt")paintHunt(s);}
   const tp=$("tabBpm");if(tp)tp.onchange=()=>{const t=st.tabs[V.tabId];if(!t)return;const v=parseInt(tp.value,10);t.bpm=isNaN(v)?null:Math.max(30,Math.min(240,v));touch(t);save();scheduleSync();};
   paintKpad();}
+/* Drums / Pure metronome sections: remember which are open; the one opened last is what ▶ plays */
+document.addEventListener("toggle",e=>{const el=e.target;if(!el||!el.matches||!el.matches("details.dsec"))return;const k=el.dataset.dsec;
+  pf.dsOpen={drums:dsOpen("drums"),metro:dsOpen("metro"),[k]:el.open};
+  if(el.open)pf.dsWhich=k;else if(pf.dsWhich===k){const o=k==="drums"?"metro":"drums";if(pf.dsOpen[o])pf.dsWhich=o;}
+  savePf();if(!DM.on&&!MC.on)paintTransport();},true);
 document.addEventListener("change",e=>{const c=e.target.closest("[data-pf]");if(c){pf[c.dataset.pf]=c.checked;if(c.dataset.pf==="hClimb"&&c.checked)pf.hStart=pf.speed<1?pf.speed:.6;savePf();}});
 document.addEventListener("click",async e=>{let T=e.target.closest("button,.bc,[data-bar],[data-note],label");if(!T)return;
   if(T.classList.contains("bc")&&!V.edit)T=T.closest(".bar")||T; // outside "Fix chords" a chord tap is a bar tap
@@ -1148,7 +1215,7 @@ document.addEventListener("click",async e=>{let T=e.target.closest("button,.bc,[
   if(d.dsearch){driveSearch(($("dq")||{}).value||"");return;}
   if(d.dpick){busy("Downloading from Google Drive…",.03);try{const b=await PosDrive.download(d.dpick);V.drive=null;await importBlob(b,d.dname,d.dpick);}catch(err){busy(null);toast("Couldn't download: "+err.message);}return;}
   /* transport */
-  if(d.tplay&&V.tab==="drums"){DM.on?dmStop():dmStart();return;}
+  if(d.tplay&&V.tab==="drums"){if(DM.on)dmStop();else if(MC.on)mcStop();else if(dsWhich()==="metro")mcStart();else dmStart();return;}
   if(d.tplay&&V.tab==="hunt"){
     if(HG.tm||CI.on||(P.el&&!P.el.paused)){const wasRun=HR.on;stopAll();if(wasRun)renderSoft();return;}
     playSong();return;}
@@ -1160,7 +1227,7 @@ document.addEventListener("click",async e=>{let T=e.target.closest("button,.bc,[
   if(d.tloop){pf.loop=pf.loop===false;savePf();paintTransport();toast(pf.loop!==false?(V.loop||V.tab==="tabs"?"Loop on":"Loop on: pick bars with “Loop bars” in Chords"):"Loop off");return;}
   if(d.spd){pf.speed=Math.max(.3,Math.min(1.5,Math.round((pf.speed+.05*Number(d.spd))*100)/100));pf.hStart=pf.speed;savePf();if(P.el)P.el.playbackRate=pf.speed;paintTransport();if(V.tab==="hunt")paintHuntSpeed();return;}
   /* drum metronome */
-  if(d.dmbpm&&s){pf.dmBpm={...(pf.dmBpm||{}),[s.id]:Math.max(20,Math.min(300,dmBpm(s)+(+d.dmbpm)))};savePf();const t=$("tDm");if(t)t.textContent=dmBpm(s)+" bpm";clearTimeout(V.dmT);V.dmT=setTimeout(()=>{if(V.tab==="drums")renderSoft();},900);return;}
+  if(d.dmbpm&&s){pf.dmBpm={...(pf.dmBpm||{}),[s.id]:Math.max(20,Math.min(300,dmBpm(s)+(+d.dmbpm)))};savePf();const t=$("tDm");if(t)t.textContent=dmBpm(s)+" bpm";const mb=$("mcBpm");if(mb){mb.textContent=dmBpm(s);$("mcName").textContent=tempoName(dmBpm(s));}clearTimeout(V.dmT);V.dmT=setTimeout(()=>{if(V.tab==="drums")renderSoft();},900);return;}
   if(d.dmsongbpm&&s){pf.dmBpm={...(pf.dmBpm||{}),[s.id]:Math.round(s.an.bpm)};savePf();renderSoft();paintTransport();return;}
   if(d.dmmode){pf.dmMode=d.dmmode;savePf();document.querySelectorAll("[data-dmmode]").forEach(b=>b.classList.toggle("on",b.dataset.dmmode===pf.dmMode));return;}
   if(d.dc&&s){const [k,j]=d.dc.split(":"),p={...dmPat(s)};p.cells={...p.cells};const row=p.cells[k],cur=row[+j],m=pf.dmMode||"2",nv=cur===m?"0":m;
@@ -1170,6 +1237,15 @@ document.addEventListener("click",async e=>{let T=e.target.closest("button,.bc,[
   if((d.dmbeats||d.dmsub||d.dmbars)&&s){const p=dmPat(s),b=Math.max(2,Math.min(7,p.beats+(+(d.dmbeats||0)))),u=[2,3,4,6][Math.max(0,Math.min(3,[2,3,4,6].indexOf(p.sub)+(+(d.dmsub||0))))],
       r=Math.max(1,Math.min(4,p.bars+(+(d.dmbars||0))));s.dm=dmReshape(p,b,u,r);touch(s);save();scheduleSync();renderSoft();return;}
   if(d.dmclear&&s){if(confirmTwice(T,"Clear all steps?")){const p=dmPat(s);s.dm={...p,cells:dmBlank(dmCols(p)),src:"edit"};touch(s);save();scheduleSync();renderSoft();}return;}
+  /* pure metronome */
+  if(d.mcgo){MC.on?mcStop():(pf.dsWhich="metro",savePf(),mcStart());renderSoft();return;}
+  if(d.mc){const [j,L]=d.mc.split(":"),C=mcCfg(),cur=C.lv[+j],nv=cur===L?"0":L;C.lv=C.lv.slice(0,+j)+nv+C.lv.slice(+j+1);mcSet(C);
+    T.parentNode.querySelectorAll(`[data-mcol="${j}"]`).forEach(e=>{e.classList.remove("on1","on2","on3");if(nv!=="0"&&e.dataset.mc===j+":"+nv)e.classList.add("on"+nv);});
+    if(nv!=="0"&&!MC.on)mcClick(ac().currentTime+.01,+nv);return;}
+  if(d.mcbeats||d.mcsub){const C=mcCfg();mcSet(mcReshape(C,Math.max(1,Math.min(12,C.beats+(+(d.mcbeats||0)))),Math.max(1,Math.min(6,C.sub+(+(d.mcsub||0))))));renderSoft();return;}
+  if(d.mctap&&s){const now=performance.now();MC.taps=MC.taps.filter(x=>now-x<2500);MC.taps.push(now);if(!MC.on)mcClick(ac().currentTime+.005,2);
+    if(MC.taps.length>=2){const g=[];for(let i=1;i<MC.taps.length;i++)g.push(MC.taps[i]-MC.taps[i-1]);const bpm=Math.max(20,Math.min(300,Math.round(60000/(g.reduce((a,x)=>a+x,0)/g.length))));
+      pf.dmBpm={...(pf.dmBpm||{}),[s.id]:bpm};savePf();const mb=$("mcBpm");if(mb){mb.textContent=bpm;$("mcName").textContent=tempoName(bpm);}const t=$("tDm");if(t)t.textContent=bpm+" bpm";}return;}
   if(d.dmread&&s){V.dmTried=null;stopAll();dmEnsure(s);return;}
   /* note hunt */
   if(d.hsec&&s){selectSec(s,d.hsec,true);return;}
