@@ -122,6 +122,7 @@ input[type=text],input[type=number],input[type=search],select{font:500 15px var(
 .transport button.ic{padding:9px 10px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:80;background:var(--ink);color:#fff;border-radius:12px;padding:10px 14px;font-size:14px;max-width:calc(100% - 32px);box-shadow:0 10px 30px #1c1b1933}
 details.more summary{cursor:pointer;font-weight:650}
+.kpgrp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:10px}.kpgrp button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 4px;border-radius:11px}.kpgrp b{font:700 13.5px/1.2 var(--body);text-align:center}.kpgrp small{font:600 12px var(--mono);opacity:.75}.kpgrp button.on{background:var(--ink);color:#fff}
 .kpath{display:flex;flex-wrap:wrap;gap:5px}.kpath button{min-width:34px;padding:6px 0;font:700 13px var(--mono);border-radius:9px}
 .kpath button.dn{background:var(--good-soft);color:var(--good)}.kpath button.on{background:var(--ink);color:#fff}
 .kph small{display:block;color:var(--muted);font-size:12.5px}.kph b{font:750 19px/1.2 var(--body)}
@@ -178,7 +179,7 @@ select.hsel{padding:7px 8px;font-size:14px}
   <p id="hTodayS" style="font-size:13px">Today in Guitar Studio: <b id="hToday">0</b> min</p>
 </div></header>
 <main class="wrap" id="app"></main>
-<p style="text-align:center;font-size:11px;color:#9a978e;margin:4px 0 20px">Song Lab · version 14 Dec 2026</p>
+<p style="text-align:center;font-size:11px;color:#9a978e;margin:4px 0 20px">Song Lab · version 17 Dec 2026</p>
 <div class="transport" id="transport" hidden></div>
 <div class="kpad" id="kpad" hidden></div>
 <div id="toast" class="toast" hidden role="status"></div>
@@ -424,7 +425,7 @@ function paintCursor(s,t){if(!s||V.tab!=="chords"||!beatEls.length)return;const 
   const ch=chordsOf(s);const el=beatEls[i];if(el){el.classList.add("now");const bar=el.closest(".bar");if(bar){bar.classList.add("play");
       if(pf.follow&&playingNow()&&bar!==lastFollow){lastFollow=bar;followBar(bar);}}}
   /* now / next strip */
-  const nw=$("nowCh");if(!nw)return;if(i<0){nw.innerHTML=`<span class="n">–</span><span class="x">Starts at bar 1</span>`;return;}
+  const nw=$("nowCh");if(!nw)return;if(i<0){const f=ch.find(c=>c&&c!=="N");nw.innerHTML=`<span class="n">–</span>${f?`<span class="x">next<b>${esc(f)}</b></span>`:""}`;return;}
   const cur=ch[i];let j=i+1;while(j<ch.length&&ch[j]===cur)j++;const M=s.an.meter||4,pos=((i-(s.an.bar0||0))%M+M)%M+1,B=Math.floor((i-((s.an.bar0||0)>0?(s.an.bar0-M):0))/M)+1;
   nw.innerHTML=`<span class="n">${cur==="N"?"–":esc(cur)}</span><span class="x">next${j<ch.length?` in ${j-i} beat${j-i>1?"s":""}`:""}<b>${j<ch.length?(ch[j]==="N"?"–":esc(ch[j])):"end"}</b></span><span class="bb">bar ${B}<br>beat ${pos}</span>`;}
 function paintTabCol(c){document.querySelectorAll(".tc.now").forEach(e=>e.classList.remove("now"));if(!c)return;
@@ -520,7 +521,7 @@ function songHTML(s){const k=keyOf(s),an=s.an,TBS=tabsOf(s.id);
       <div><b>${Math.round(an.bpm)} bpm</b><span>tempo · ${an.meter||4}/4</span></div>
       <div><b>${barsOf(an).length} bars</b><span>${mmss(s.dur||an.dur||0)} long</span></div>
       <div><b>${Math.round(songSec(s.id)/60)} min</b><span>played on this song</span></div></div>
-    ${V.noAudio?`<p class="warnbox">This song's audio isn't on this phone${s.driveId?" and couldn't be downloaded from Drive":" (it was added on your other phone without a Drive copy)"}. You can still read the chords and tabs.</p>`:""}</section>`;
+    ${V.noAudio?`<p class="warnbox">This song's audio isn't on this phone${s.driveId?" and couldn't be downloaded from Drive":" (it was added on your other phone without a Drive copy)"}. You can still read the chords.</p>`:""}</section>`;
   const seg=`<div class="seg" role="tablist">${[["chords","Chords"],["key","Key · practise"],["hunt","Note hunt"]].map(([v,n])=>`<button type="button" data-view="${v}" class="${V.tab===v?"on":""}">${n}</button>`).join("")}</div>`;
   if(V.tab!=="key"&&V.tab!=="hunt")V.tab="chords";
   return busyHTML()+head+seg+(V.tab==="chords"?chordsHTML(s):V.tab==="hunt"?huntHTML(s):keyHTML(s));}
@@ -708,8 +709,15 @@ function kpSteps(s){const k=keyOf(s),out=[];const C=cagedOf(k);
   changePairs(s).forEach(p=>out.push({id:"chg:"+p.a+"|"+p.b,mode:"chg",a:p.a,b:p.b,n:p.n,name:"Chord change · "+p.a+" ↔ "+p.b}));return out;}
 const kpLo=()=>kpv("kpLo"),kpHi=()=>kpLo()+20,KPR=5; /* 5 rounds: lo, +5, +10, +15, hi */
 function kpCur(s){const S=kpSteps(s);let i=s.kpCur||0;if(i>=S.length)i=0;return {S,i,st:S[i]};}
-function practiceHTML(s){const k=keyOf(s),{S,i,st}=kpCur(s),done=s.kpDone||{},nd=S.filter(x=>done[x.id]).length;if(!st)return "";
-  const path=`<div class="kpath">${S.map((x,j)=>`<button type="button" data-kpstep="${j}" class="${j===i?"on":""}${done[x.id]?" dn":""}" title="${esc(x.name)}">${done[x.id]?"✓":j+1}</button>`).join("")}</div>`;
+/* Key · practise is split into three sections (17 Dec 2026): major (or minor) scale, pentatonic, chord changes.
+   Each has its own steps, numbered from 1, and Done · next stays inside the section. */
+function kpGroups(s,S){const k=keyOf(s);return [["scale",k.mode==="maj"?"Major scale":"Minor scale"],["penta","Pentatonic"],["chg","Chord changes"]]
+  .map(([m,n])=>({m,n,ix:S.map((x,j)=>x.mode===m?j:-1).filter(j=>j>=0)})).filter(g=>g.ix.length);}
+function practiceHTML(s){const k=keyOf(s),{S,i,st}=kpCur(s),done=s.kpDone||{};if(!st)return "";
+  const G=kpGroups(s,S),g=G.find(x=>x.m===st.mode)||G[0],gi=g.ix.indexOf(i),nd=g.ix.filter(j=>done[S[j].id]).length,nx=g.ix[gi+1];
+  const grp=`<div class="kpgrp" role="tablist" aria-label="Practice sections">${G.map(x=>{const n=x.ix.filter(j=>done[S[j].id]).length;
+    return `<button type="button" role="tab" aria-selected="${x===g}" class="${x===g?"on":""}" data-kpgrp="${x.m}"><b>${esc(x.n)}</b><small>${n}/${x.ix.length}${n===x.ix.length?" ✓":""}</small></button>`;}).join("")}</div>`;
+  const path=`<div class="kpath">${g.ix.map((j,q)=>`<button type="button" data-kpstep="${j}" class="${j===i?"on":""}${done[S[j].id]?" dn":""}" title="${esc(S[j].name)}">${done[S[j].id]?"✓":q+1}</button>`).join("")}</div>`;
   let body="";
   if(st.mode!=="chg"){const C=cagedOf(k),w=C.find(c=>c.n===st.shape),N=boxNotes(k,st.mode,w);
     body=`<div class="fbw">${boxSVG(k,st.mode,w,N)}</div>
@@ -718,13 +726,13 @@ function practiceHTML(s){const k=keyOf(s),{S,i,st}=kpCur(s),done=s.kpDone||{},nd
       <div class="kpc"><div class="kpnow"><small>Now</small><b id="kpNow">${esc(st.a)}</b>${shapeSVG(st.a)}</div><div class="kpnext"><small>Next</small><b id="kpNext">${esc(st.b)}</b>${shapeSVG(st.b)}</div></div>
       <div class="kpdots">${[0,1,2,3].map(j=>`<i id="kpd${j}"></i>`).join("")}</div>`;
   const ended=KP.ended&&KP.sid===s.id;
-  return `<section class="card" id="kpCard"><div class="row between"><h3>Practise in this key</h3><span class="small muted">${nd} of ${S.length} done</span></div>${path}
-    <div class="kph"><small>Step ${i+1} of ${S.length}${done[st.id]?" · done before":""}</small><b>${esc(st.name)}</b></div>${body}
+  return `<section class="card" id="kpCard"><div class="row between"><h3>Practise in this key</h3><span class="small muted">${nd} of ${g.ix.length} done</span></div>${grp}${path}
+    <div class="kph"><small>${esc(g.n)} · step ${gi+1} of ${g.ix.length}${done[st.id]?" · done before":""}</small><b>${esc(st.name)}</b></div>${body}
     <div class="row kpt"><span class="sp"><button type="button" data-kpbpm="-5" aria-label="Slower">−</button><b id="kpTempo">${kpLo()}→${kpHi()} bpm</b><button type="button" data-kpbpm="5" aria-label="Faster">+</button></span>
       <button type="button" class="linkb kpband" data-kpband="1" aria-pressed="${kpBand()}">${kpBand()?"🥁 Band on":"🥁 Band off · click"}</button>
       <button type="button" class="${KP.on?"":"pri "}kpgo" data-kpgo="1">${KP.on?"■ Stop":ended?"↻ Again":"▶ Start"}</button></div>
     <p class="tiny muted" id="kpMsg">${KP.on?"":ended?"Play-through finished.":`One play-through climbs ${kpLo()}→${kpHi()} bpm, 5 bpm each time round, after a bar of count-in.${kpBand()&&st.mode!=="chg"?` The band plays ${esc(kpProg(s).join(" "))}, a bar each, and lands on ${esc(kpTonic(k))} with your last root.`:kpBand()?" Drums and bass play under your strums.":""} Its time counts toward today's goal.`}</p>
-    <button type="button" class="kpdone${ended?" pri":""}" data-kpdone="1">✓ Done · next${S[i+1]?": "+esc(S[i+1].name):" (back to step 1)"}</button></section>`;}
+    <button type="button" class="kpdone${ended?" pri":""}" data-kpdone="1">✓ Done · next${nx!=null?": "+esc(S[nx].name):" (back to step 1)"}</button></section>`;}
 /* the band's chords: the song's most-played four-bar loop (one chord per bar), turned to start on the home chord;
    a song with fewer bars or no chords gets the home chord alone. The last bar of every run is the home chord, so the closing root resolves. */
 const kpTonic=k=>D.pcName(k.pc,k)+(k.mode==="min"?"m":"");
@@ -762,7 +770,7 @@ function kpPaint(e){document.querySelectorAll("#kpCard .kpon").forEach(x=>x.clas
 function kpStop(fin){if(!KP||!KP.on)return;KP.on=false;KP.ended=!!fin;clearInterval(KP.tm);KP.q=[];if(!fin)kbStop();wake(false);flush();
   if(V.tab==="key"&&curSong())renderSoft();paintTransport();}
 function kpDone(){const s=curSong();if(!s)return;const was=KP.on||KP.ended;kpStop();KP.ended=false;const {S,i,st}=kpCur(s);
-  s.kpDone=s.kpDone||{};s.kpDone[st.id]=Date.now();s.kpCur=i+1<S.length?i+1:0;touch(s);save();scheduleSync();renderSoft();
+  s.kpDone=s.kpDone||{};s.kpDone[st.id]=Date.now();const g=kpGroups(s,S).find(x=>x.m===st.mode),q=g?g.ix.indexOf(i):-1;s.kpCur=g?(g.ix[q+1]!=null?g.ix[q+1]:g.ix[0]):(i+1<S.length?i+1:0);touch(s);save();scheduleSync();renderSoft();
   const c=$("kpCard");if(c)c.scrollIntoView({block:"start",behavior:"smooth"});if(was)setTimeout(kpStart,350);}
 
 /* ===================== Note hunt: free sections (to 1/100 s), looped slow or fast, one after another =====================
@@ -850,8 +858,6 @@ function huntHTML(s){const L=secsOf(s),c=curSec(s),dur=songDur(s)||1,pk=waveOf(s
       <input type="text" id="hName" value="${esc(c.name||"")}" placeholder="Name it, e.g. Verse 1 · line 2 (optional)" aria-label="Section name">
       <div class="wvbox">${zoom}</div>
       <div class="hnow"><span id="hT">${fmtT(playhead(s))}</span><span class="tiny muted" style="text-align:right">${V.hFree?"Playing freely: tap a section to loop it":"Drag A and B to set the section"}</span></div>
-      <div class="hhear" role="group" aria-label="What to hear">${[["song","🎧 Song"],["both","🎧+🎸 Both"],["tab","🎸 Tab only"]].map(([v,n])=>`<button type="button" data-hhear2="${v}" class="${hear===v?"on":""}">${n}</button>`).join("")}</div>
-      <details class="hdet" data-hopen="tab"${hOp("tab",true)}><summary>Tab <span class="muted small">${nN?nN+" note"+(nN>1?"s":""):"empty"}</span></summary><div id="htabBox">${htabInner(s,c)}</div></details>
       <details class="hdet" data-hopen="mark"${hOp("mark")}><summary>Start &amp; end <span class="muted small">${fmtT(c.a)} – ${fmtT(c.b)}</span></summary>
         <div class="hmark"><button type="button" data-hset="a">⤒ Start here</button><button type="button" data-hset="b">⤓ End here</button></div>
         <div class="hnudge"><span>A</span><button type="button" data-hn="a,-1" aria-label="Start earlier">◂</button><button type="button" data-hn="a,1" aria-label="Start later">▸</button>
@@ -865,7 +871,7 @@ function huntHTML(s){const L=secsOf(s),c=curSec(s),dur=songDur(s)||1,pk=waveOf(s
       <div class="row between">${c.done?`<button type="button" class="linkb" data-hundo="1">Not found yet</button>`:"<span></span>"}<button type="button" class="linkb danger" data-hdel="1">Delete this section</button></div>`;}
   const opt=sel=>L.map((x,j)=>`<option value="${j}"${j===sel?" selected":""}>${j+1}${x.name?" · "+esc(x.name.slice(0,18)):""}</option>`).join("");
   const run=L.length?`<section class="card"><details class="more" data-hopen="run"${HR.on?" open":hOp("run")}><summary>Play the sections one after another</summary><div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
-      <p class="tiny muted">Joins up what you've found, tabs included if you hear them, in song order, at the speed you've set. Sections that follow on from each other play straight through.</p>
+      <p class="tiny muted">Joins up what you've found, in song order, at the speed you've set. Sections that follow on from each other play straight through.</p>
       <div class="row small">From <select class="hsel" id="hrFrom">${opt(V.hr.a)}</select> to <select class="hsel" id="hrTo">${opt(V.hr.b)}</select></div>
       <div class="row small">Play each ${[1,2,3,4].map(n=>`<button type="button" data-hrn="${n}" class="${(pf.hrN||1)===n?"on":""}" style="padding:6px 11px">×${n}</button>`).join("")}</div>
       <button type="button" class="${HR.on?"":"pri "}kpdone" data-hrun="1">${HR.on?`■ Stop · playing section ${L.findIndex(x=>x.id===HR.list[HR.i])+1}`:`▶ Play sections ${V.hr.a+1}–${V.hr.b+1}`}</button>
@@ -927,7 +933,7 @@ function tabFromNotes(s,c,notes){const S=secSteps(s,c.a,c.b),n={};if(!S.length)r
   c.tab={n};return k;}
 /* sounding the tab with the song (Both) or on its own (Tab only), and its moving column */
 const HT={k:"",ev:[],S:[],last:-1,g:null};
-function tabTick(s){const el=P.el,L=huntLoop(s);if(!el||!L)return;const c=L.c,hear=pf.hHear||"song",vol=hear==="tab"?0:1;if(el.volume!==vol)el.volume=vol;
+function tabTick(s){const el=P.el,L=huntLoop(s);if(!el||!L)return;const c=L.c,hear="song",vol=1; /* tab editor removed 17 Dec 2026: song only */if(el.volume!==vol)el.volume=vol;
   const k=c.id+":"+s.upd+":"+c.a+":"+c.b;if(HT.k!==k){HT.k=k;HT.S=secSteps(s,c.a,c.b);const n=(c.tab&&c.tab.n)||{};
     HT.ev=HT.S.map(x=>{const ms=[];for(let si=0;si<6;si++){const m=cellPitch(si,n[x.g+","+si]||"");if(m!=null)ms.push(m);}return {t:x.t,d:x.d,ms};}).filter(e=>e.ms.length);}
   const now=el.currentTime;
@@ -1009,6 +1015,8 @@ document.addEventListener("click",async e=>{let T=e.target.closest("button,.bc,[
   if(d.back){stopAll();flush();V.song=null;V.sel=null;render();scrollTo(0,0);return;}
   if(d.kpgo){if(KP.on)kpStop();else kpStart();return;}
   if(d.kpdone){kpDone();return;}
+  if(d.kpgrp){const sg=curSong();if(sg){const S=kpSteps(sg),g=kpGroups(sg,S).find(x=>x.m===d.kpgrp);if(g){const dn=sg.kpDone||{};kpStop();KP.ended=false;
+      sg.kpCur=g.ix.find(j=>!dn[S[j].id])??g.ix[0];touch(sg);save();scheduleSync();renderSoft();}}return;}
   if(d.kpstep!=null){const sg=curSong();if(sg){kpStop();KP.ended=false;sg.kpCur=+d.kpstep;touch(sg);save();scheduleSync();renderSoft();}return;}
   if(d.kpband){const was=KP.on;kpStop();pf.kpBand=!kpBand();savePf();renderSoft();if(was)kpStart();return;}
   if(d.kpbpm){const was=KP.on;kpStop();pf.kpLo=Math.max(20,Math.min(180,kpLo()+(+d.kpbpm)));savePf();renderSoft();if(was)kpStart();return;}
