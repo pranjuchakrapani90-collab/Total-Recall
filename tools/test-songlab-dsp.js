@@ -18,9 +18,10 @@ function build(song){
   const chordAt=b=>{const bar=song.bars[Math.floor(b/4)];return Array.isArray(bar)?bar[Math.floor((b%4)/2)]:bar;};
   for(let b=0;b<nb;b++){const t=pre+b*spb,ch=D.parseChord(chordAt(b)),beat=b%4;
     /* drums */
-    if(beat===0||beat===2)add(t,0.25,x=>0.9*Math.sin(2*Math.PI*(55+90*Math.exp(-x*30))*x)*Math.exp(-x*14),0);
+    if(!(song.quiet&&b<song.quiet*4)){const K=song.kick||[0,4]; /* kick on these eighths of the bar (0–7); default beats 1 and 3 */
+    [0,0.5].forEach(o=>{if(K.indexOf(beat*2+(o?1:0))>=0)add(t+o*spb,0.25,x=>0.9*Math.sin(2*Math.PI*(55+90*Math.exp(-x*30))*x)*Math.exp(-x*14),0);});
     if(beat===1||beat===3)add(t,0.18,()=>0.35*(rnd()*2-1),0);
-    [0,0.5].forEach(o=>add(t+o*spb,0.05,x=>0.05*(rnd()*2-1)*Math.exp(-x*60),0.2));
+    [0,0.5].forEach(o=>add(t+o*spb,0.05,x=>0.05*(rnd()*2-1)*Math.exp(-x*60),0.2));}
     /* bass on the root, octave 2 */
     add(t,spb*0.95,tone(hz(36+ch.root+(ch.root<4?12:0)),0.5,3,4),0);
     /* strummed chord, octave 4, notes 15 ms apart, left and right */
@@ -66,6 +67,19 @@ check("Ballad in A minor",{bpm:84,bars:Array(4).fill(["Am","Dm","E","Am"]).flat(
 check("Rock in E",{bpm:132,bars:Array(4).fill(["E","A",["B","A"],"E"]).flat()},{pc:4,mode:"maj"},"double");
 /* 4. G D Em C at 72 bpm (slow) */
 check("Slow in G",{bpm:72,bars:Array(3).fill(["G","D","Em","C"]).flat()},{pc:7,mode:"maj"});
+/* drums read from the audio: the made-up band plays kick on 1 and 3, snare on 2 and 4, hi-hat on every eighth */
+{const {S,r}=A,dr=D.drums(S.mono,SR,r.beats,{bar0:r.bar0,meter:4});let n=0,kk=0,sn=0,hh=0,xk=0,xs=0;
+  r.beats.forEach((x,i)=>{const b=Math.round((x-S.pre)/S.spb);if(b<0||b>=S.nb||Math.abs(x-(S.pre+b*S.spb))>0.07)return;n++;const bt=b%4,c=+dr.p[i*4],h2=+dr.p[i*4+2];
+    if(bt%2===0){if(c&1)kk++;if(c&2)xs++;}else{if(c&2)sn++;if(c&1)xk++;}if((c&4)&&(h2&4))hh++;});
+  ok(kk/(n/2)>0.85&&sn/(n/2)>0.85,`drums: kick on ${kk}/${n/2} beats 1 and 3, snare on ${sn}/${n/2} beats 2 and 4`);
+  ok(xk+xs<n*0.1,`drums: few wrong hits (${xk} kicks on 2/4, ${xs} snares on 1/3)`);
+  ok(hh/n>0.8,`drums: hi-hat on both eighths of ${hh}/${n} beats`);}
+/* another beat: no drums for the first 2 bars, then kick on 1, the "and" of 2, and 3 */
+{const S=build({bpm:96,quiet:2,kick:[0,3,4],bars:Array(3).fill(["G","D","Em","C"]).flat()}),r=D.analyze(S.mono,SR),dr=D.drums(S.mono,SR,r.beats,{bar0:r.bar0,meter:4});
+  let quiet=0,qn=0,and2=0,n2=0;r.beats.forEach((x,i)=>{const b=Math.round((x-S.pre)/S.spb);if(b<0||b>=S.nb||Math.abs(x-(S.pre+b*S.spb))>0.07)return;
+    const cell=dr.p.slice(i*4,i*4+4);if(b<8){qn++;if(/^0+$/.test(cell))quiet++;}else if(b%4===1){n2++;if(+cell[2]&1)and2++;}});
+  ok(quiet>=qn-1,`drums: the 2 bars without drums stay empty (${quiet}/${qn} beats)`);
+  ok(and2/n2>0.8,`drums: kick on the "and" of beat 2 in ${and2}/${n2} bars`);}
 /* helpers */
 ok(D.respell("A#m",{pc:5,mode:"maj"})==="Bbm","Bb minor is written with a flat in F major");
 ok(JSON.stringify(D.parseChord("F#m7/C#"))===JSON.stringify({root:6,q:"m7",bass:1,pcs:[6,9,1,4]}),"chord names parse (F#m7/C#)");

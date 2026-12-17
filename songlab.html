@@ -232,7 +232,7 @@ const IDB={db:null,
 
 /* ===================== analysis worker ===================== */
 let WK=null,wid=0;const wcb={};
-function worker(){if(!WK){WK=new Worker("songlab-dsp.js?v=20261213");
+function worker(){if(!WK){WK=new Worker("songlab-dsp.js?v=20261217");
   WK.onmessage=e=>{const d=e.data||{},c=wcb[d.id];if(!c)return;if(d.progress!=null){c.p&&c.p(d.progress,d.msg);return;}delete wcb[d.id];d.ok?c.res(d.result):c.rej(new Error(d.error));};
   WK.onerror=e=>{Object.keys(wcb).forEach(k=>{wcb[k].rej(new Error(e.message||"the analysis stopped"));delete wcb[k];});WK=null;};}return WK;}
 function ask(msg,transfer,onP){return new Promise((res,rej)=>{const id=++wid;wcb[id]={res,rej,p:onP};worker().postMessage({...msg,id},transfer||[]);});}
@@ -330,7 +330,7 @@ function bkSnare(t,v){const B=bx(),c=B.c;bkNz(t,1800,"bandpass",.6*v,.17);const 
   g.gain.setValueAtTime(.3*v,t);g.gain.exponentialRampToValueAtTime(.001,t+.1);o.connect(g).connect(B.d);o.start(t);o.stop(t+.12);}
 const bkHat=(t,v)=>bkNz(t,8000,"highpass",.14*v,.045);
 const bkStick=(t,v)=>bkNz(t,2600,"bandpass",.35*v,.05); /* side-stick for the ballad beat */
-const BK_DRUMS=[["pop","Pop"],["rock","Rock"],["ballad","Ballad"],["hat","Just hi-hat"]];
+const BK_DRUMS=[["song","From the song"],["pop","Pop"],["rock","Rock"],["ballad","Ballad"],["hat","Just hi-hat"]];
 /* one eighth-note step of the beat: pos = beat in the bar (0 = beat 1), h = 1 on the "and" */
 function bkDrum(style,pos,h,M,t){
   if(style==="hat"){bkHat(t,h?.7:pos===0?1.2:1);return;}
@@ -346,17 +346,25 @@ const bkFixed=s=>Math.max(30,Math.min(bkSongBpm(s)+40,Math.round(pf.bkBpm||Math.
 const bkLo=s=>Math.max(20,Math.min(Math.max(20,bkSongBpm(s)-20),Math.round(pf.bkLo||40)));
 const bkHi=s=>Math.min(bkLo(s)+20,Math.max(bkSongBpm(s),bkLo(s)));
 function bkBpmAt(s,i){if(pf.bkMode!=="climb")return bkFixed(s);const lo=bkLo(s),hi=bkHi(s);return lo+(hi-lo)*Math.max(0,Math.min(1,(i-BK.a)/Math.max(1,BK.b-BK.a)));}
+/* the song's own drums: kick, snare and hi-hat read from the recording, sixteenth by sixteenth (songlab-dsp.js drums()) */
+const bkStyle=()=>pf.bkDrum||"song";
+const drumsOk=s=>!!(s&&s.drums&&s.an&&s.drums.n===s.an.beats.length&&Math.abs((s.drums.b0||0)-(s.an.beats[0]||0))<0.01);
+async function readDrums(s){const d=await decoded(s),mono=new Float32Array(d.L.length);for(let i=0;i<mono.length;i++)mono[i]=(d.L[i]+d.R[i])/2;
+  const r=await ask({cmd:"drums",mono,sr:SR,beats:s.an.beats,opt:{bar0:s.an.bar0||0,meter:s.an.meter||4}},[mono.buffer],(p,m)=>busy(m+"…",.35+p*.65));busy(null);
+  s.drums={p:r.p,n:r.n,b0:s.an.beats[0]||0};touch(s);save();scheduleSync();return true;}
 /* the player */
 const BK={on:false,i:0,next:0,tm:0,cur:-1,q:[],a:0,b:0,last:null,bpmNow:0,endAt:0};
 async function bkStart(){const s=curSong();if(!s||!s.an)return;stopAll();
   if(!SF.ok){busy("Getting the backing instruments ready (downloaded once, about 4 MB)…",.3);
     try{await sfLoad();}catch(e){toast("The instrument samples couldn't download, so built-in sounds are playing. Play again with internet for the real keys and bass.");}busy(null);}
+  if(bkStyle()==="song"&&!drumsOk(s)){busy("Reading the song's drums (once per song)…",.2);
+    try{await readDrums(s);}catch(e){busy(null);toast("Couldn't read this song's drums ("+(e&&e.message||e)+"), so the Pop beat is playing.");}}
   const an=s.an,M=an.meter||4,B=barsOf(an),ch=chordsOf(s);
   if(SF.ok){const need=[];new Set(ch.filter(c=>c&&c!=="N")).forEach(c=>{const v=bkVoice(c);if(!v)return;v.keys.forEach(m=>need.push(["keys",m]));need.push(["bass",v.bass],["bass",v.bass+7]);});
     try{await Promise.all(need.map(([k,m])=>sfDecode(k,m)));}catch(e){}}
   let a=0,b=an.beats.length-1;if(V.loop&&pf.loop!==false){a=firstBeat(B[Math.min(V.loop.a,V.loop.b)]);b=lastBeat(B[Math.max(V.loop.a,V.loop.b)]);}
   let i=a;if(V.bkFrom!=null&&V.bkFrom>=a&&V.bkFrom<=b)i=V.bkFrom;V.bkFrom=null;
-  const c=ac();bx();bkGains();Object.assign(BK,{on:true,sid:s.id,a,b,i,cur:-1,q:[],last:null,ch,M,endAt:0,next:c.currentTime+.15,bpmNow:bkBpmAt(s,i)});wake(true);
+  const c=ac();bx();bkGains();Object.assign(BK,{on:true,sid:s.id,a,b,i,cur:-1,q:[],last:null,ch,M,dp:drumsOk(s)?s.drums.p:null,endAt:0,next:c.currentTime+.15,bpmNow:bkBpmAt(s,i)});wake(true);
   if(pf.countIn){const sp=60/bkBpmAt(s,i);for(let j=0;j<M;j++){click(BK.next,j===0);BK.next+=sp;}}
   BK.tm=setInterval(bkTick,25);paintTransport();bkPaintInfo();}
 function bkTick(){if(!BK.on)return;const s=curSong();if(!s||s.id!==BK.sid){bkStop();return;}const c=BX.c,an=s.an,M=BK.M;
@@ -367,8 +375,9 @@ function bkTick(){if(!BK.on)return;const s=curSong();if(!s||s.id!==BK.sid){bkSto
       BK.i=BK.a;BK.last=null;}}
   while(BK.q.length&&BK.q[0][0]<=c.currentTime){const [,i,bpm]=BK.q.shift();BK.cur=i;BK.bpmNow=bpm;paintCursor(s,an.beats[i]+0.001);bkPaintInfo();}
   if(BK.endAt&&c.currentTime>=BK.endAt){bkStop();toast("End of the song.");}}
-function bkBeat(i,pos,t,sp){const M=BK.M,ch=BK.ch,c=ch[i],style=pf.bkDrum||"pop";
-  bkDrum(style,pos,0,M,t);bkDrum(style,pos,1,M,t+sp/2);
+function bkBeat(i,pos,t,sp){const M=BK.M,ch=BK.ch,c=ch[i],st0=bkStyle(),style=st0==="song"?"pop":st0;
+  if(st0==="song"&&BK.dp){for(let q=0;q<4;q++){const h=+BK.dp[i*4+q]||0,tq=t+q*sp/4;if(h&1)bkKick(tq,q===0?1:.85);if(h&2)bkSnare(tq,q===0?1:.75);if(h&4)bkHat(tq,q===0?1:q===2?.75:.55);}}
+  else{bkDrum(style,pos,0,M,t);bkDrum(style,pos,1,M,t+sp/2);}
   if(!c||c==="N"){BK.last=null;return;}const v=bkVoice(c);if(!v)return;const chg=c!==BK.last;BK.last=c;
   let n=1;while(pos+n<M&&ch[i+n]===c)n++; /* beats this chord lasts inside the bar */
   const busyBeat=M===4&&style!=="ballad"&&style!=="hat",reHit=busyBeat&&pos===2;
@@ -660,7 +669,8 @@ function backingHTML(s){const sb=bkSongBpm(s),climb=pf.bkMode==="climb",v=bkVol(
     <div class="bkr"><small>Tempo</small>${opt("bkMode",[["fixed","Fixed"],["climb","Climb"]],climb?"climb":"fixed")}
       <div class="row kpt"><span class="sp"><button type="button" data-bkt="-1" aria-label="Slower">−</button><b id="bkTempo">${bkTempoTxt(s)}</b><button type="button" data-bkt="1" aria-label="Faster">+</button></span>
         <span class="tiny muted">song: ${sb} bpm${climb&&lo>40?` · <button type="button" class="linkb" data-bkreset="1">back to 40</button>`:""}</span></div></div>
-    <div class="bkr"><small>Drums</small>${opt("bkDrum",BK_DRUMS,pf.bkDrum||"pop")}</div>
+    <div class="bkr"><small>Drums</small>${opt("bkDrum",BK_DRUMS,bkStyle())}
+      ${bkStyle()==="song"?`<p class="tiny muted">${drumsOk(s)?"Kick, snare and hi-hat follow the recording bar by bar, including the bars where the drums stop.":V.noAudio?"This song's audio isn't on this phone, so its drums can't be read here; the Pop beat will play.":"The first play reads the drums from the recording (kick, snare, hi-hat) and keeps them for this song."}</p>`:""}</div>
     <div class="bkr"><small>Bass</small>${opt("bkBass",[["roots","Roots"],["r5","Root + fifth"]],pf.bkBass||"roots")}</div>
     <div class="bkr"><small>Mixer</small>${[["drums","Drums"],["bass","Bass"],["keys","Keys"]].map(([k,n])=>`<label class="bkv"><span>${n}</span><input type="range" min="0" max="100" step="5" value="${Math.round(v[k]*100)}" data-bkvol="${k}"><b>${v[k]>0?Math.round(v[k]*100):"off"}</b></label>`).join("")}</div>
     <p class="tiny muted" style="margin-top:8px">${climb?`Each play-through climbs ${lo}→${hi} bpm, then the next round starts 5 bpm higher, up to the song's ${sb} bpm.`:"Set your tempo with − and + (here or in the bar below). A change takes effect from the next beat."} Use “Loop bars” in the chart to practise one part, or tap a bar to start from there. Time playing counts toward today's goal.</p></section>`+chordsHTML(s);}

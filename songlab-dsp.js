@@ -10,6 +10,7 @@
         Key: the song's pitch-class profile against Krumhansl–Kessler major/minor profiles.
         Chords: beat-by-beat pitch classes (treble + bass) matched to major, minor, 7 and m7 shapes,
         smoothed with a Viterbi pass so chords change mostly at bar starts and half-bars.
+   drums(mono, sr, beats, opt)       which drum plays on each sixteenth (kick / snare / hi-hat), for Song Lab's Backing
    melody(L, R, sr, opts)       a short passage (the bars you looped), stereo at 22050 Hz
      opts = {mode:"vocal"|"lead", t0 (song time of the slice start), beats (song beat times), tune}
      -> {notes:[{t,d,m,s}]}  t,d in song seconds, m = MIDI note, s = strength
@@ -264,16 +265,55 @@ function melody(L,R,sr,o){o=o||{};const mode=o.mode==="vocal"?"vocal":"lead",t0=
   return {notes:out.map(n=>({t:r3(n.t),d:r3(n.d),m:n.m,s:Math.round(n.s/(smax||1)*100)/100}))};}
 
 /* tempo fixes from the page: twice as many beats (midpoints added), or every other beat (keep = 0 or 1) */
+/* drums(x, sr, beats, opt)   x = whole song, mono at 22050 Hz; beats = the song's beat times; opt = {bar0, meter}
+   -> {p: one character per sixteenth (4 per beat), "0"–"7": 1 = kick, 2 = snare, 4 = hi-hat;  n: number of beats}
+      Read on the beat grid in sixteenths. Kick: low energy (40–150 Hz) that jumps up and dies away within ~150 ms
+      (a bass note rises too but keeps ringing, so the early/late ratio tells them apart). Snare: onset flux at 1.5–5 kHz well above the song's strums and voices.
+      Hi-hat: onset flux at 7–11 kHz. Each needs to stand out from the bars around it and from a song-wide floor,
+      so parts with no drums stay empty. Then bars that are a near-miss of a pattern the song plays often are snapped
+      to it (removes stray hits, keeps fills). */
+function drums(x,sr,beats,opt,progress){progress=progress||function(){};opt=opt||{};const M=opt.meter||4,b0=opt.bar0||0;
+  let pk=0;for(let i=0;i<x.length;i++){const a=Math.abs(x[i]);if(a>pk)pk=a;}const xs=pk>0&&pk!==1?Float32Array.from(x,v=>v/pk):x;
+  const N=1024,H=128,fps=sr/H,w=hann(N),bin=f=>Math.max(1,Math.round(f/sr*N)),KB=[bin(40),bin(150)],B=[[bin(1500),bin(5000)],[bin(7000),Math.min(N/2,bin(11000))]];
+  const nF=Math.floor((xs.length-1)/H)+1,E=new Float32Array(nF),F=[new Float32Array(nF),new Float32Array(nF)],prev=[0,0];
+  stft(xs,N,H,w,(f,m)=>{let e=0;for(let k=KB[0];k<=KB[1];k++)e+=m[k]*m[k];E[f]=e;
+    for(let b=0;b<2;b++){let s=0;for(let k=B[b][0];k<=B[b][1];k++)s+=m[k]*m[k];const v=Math.log(1+100*s/(B[b][1]-B[b][0]+1));F[b][f]=Math.max(0,v-prev[b]);prev[b]=v;}
+    if(f%4000===0)progress(f/nF*.8,"Listening to the drums");});
+  const avg=(a,b)=>{const A=E;const fa=Math.max(0,Math.floor(a*fps)),fb=Math.min(nF-1,Math.ceil(b*fps));let s=0,n=0;for(let f=fa;f<=fb;f++){s+=A[f];n++;}return n?s/n:0;};
+  const nB=beats.length,nS=nB*4,ER=new Float32Array(nS),EL=new Float32Array(nS),EP=new Float32Array(nS),V=[new Float32Array(nS),new Float32Array(nS)];
+  for(let i=0;i<nB;i++){const t0=beats[i],t1=i+1<nB?beats[i+1]:t0+(nB>1?t0-beats[i-1]:0.5),d=(t1-t0)/4,hw=Math.min(0.035,d*0.45);
+    for(let q=0;q<4;q++){const t=t0+q*d,j=i*4+q,fa=Math.max(0,Math.floor((t-hw)*fps)),fb=Math.min(nF-1,Math.ceil((t+hw)*fps));
+      ER[j]=avg(t-0.005,t+0.045);EL[j]=avg(t+0.13,t+0.19);EP[j]=avg(t-0.07,t-0.015);
+      for(let b=0;b<2;b++){let mx=0;for(let f=fa;f<=fb;f++)if(F[b][f]>mx)mx=F[b][f];V[b][j]=mx;}}}
+  const pct=(a,p)=>{const s=Array.from(a).sort((u,v)=>u-v);return s[Math.min(s.length-1,Math.floor(p*s.length))]||0;};
+  const out=new Uint8Array(nS),R=64; /* ±64 sixteenths = ±4 bars of 4/4 */
+  /* kick */
+  const kFloor=pct(ER,.97)*.08;
+  for(let j=0;j<nS;j++){const e=ER[j];if(e>kFloor&&e>=3*EL[j]&&e>=4*EP[j]&&!(j>0&&(out[j-1]&1)&&ER[j-1]>=e))out[j]|=1;}
+  /* snare (bit 2) and hi-hat (bit 4): the share of loud hits nearby, at the density each usually plays */
+  [[0,2,.9,.6,.5],[1,4,.75,.55,.3]] /* band, bit, percentile, share of nearby loud hits, share of the song's loud hits (strums and voices sit under a snare) */.forEach(([b,bit,pp,share,fl])=>{const floor=pct(V[b],pp)*fl;
+    for(let s=0;s<nS;s+=16){const a=Math.max(0,s-R),e=Math.min(nS,s+16+R),loc=pct(V[b].subarray(a,e),pp)*share;
+      for(let j=s;j<Math.min(nS,s+16);j++)if(V[b][j]>floor&&V[b][j]>=loc)out[j]|=bit;}});
+  /* bars: snap near-misses to the song's common patterns */
+  const bs=b0>0?b0-M:0,bars=[];for(let s=bs;s<nB;s+=M)bars.push(s);
+  const pat=s=>{let o="";for(let j=0;j<M*4;j++){const k=s*4+j;o+=k>=0&&k<nS?out[k]:0;}return o;};
+  const cnt={};bars.forEach(s=>{const p=pat(s);cnt[p]=(cnt[p]||0)+1;});
+  const common=Object.keys(cnt).filter(p=>cnt[p]>=3&&/[1-7]/.test(p)).sort((a,b)=>cnt[b]-cnt[a]);
+  const dist=(a,b)=>{let d=0;for(let j=0;j<a.length;j++){let v=(+a[j])^(+b[j]);while(v){d+=v&1;v>>=1;}}return d;};
+  bars.forEach(s=>{const p=pat(s);if(cnt[p]>=3)return;let best=null,bd=1e9;common.forEach(c=>{const d=dist(p,c);if(d<bd){bd=d;best=c;}});
+    if(best&&bd<=5)for(let j=0;j<M*4;j++){const k=s*4+j;if(k>=0&&k<nS)out[k]=+best[j];}});
+  progress(1,"Drums read");return {p:Array.from(out).join(""),n:nB};}
 function doubleBeats(b){const o=[];for(let i=0;i<b.length;i++){o.push(b[i]);if(i+1<b.length)o.push(Math.round((b[i]+b[i+1])/2*1000)/1000);}
   if(b.length>1)o.push(Math.round((b[b.length-1]+(b[b.length-1]-b[b.length-2])/2)*1000)/1000);return o;}
 function halveBeats(b,keep){return b.filter((_,i)=>i%2===(keep?1:0));}
 
 /* ---------- worker glue ---------- */
-const API={analyze,melody,doubleBeats,halveBeats,parseChord,chordName,respell,pcName,useFlats,findKey,QUAL,SHARP,FLAT,fftFor,stft,hann,decimate2};
+const API={analyze,melody,drums,doubleBeats,halveBeats,parseChord,chordName,respell,pcName,useFlats,findKey,QUAL,SHARP,FLAT,fftFor,stft,hann,decimate2};
 if(typeof module!=="undefined"&&module.exports)module.exports=API;
 else if(typeof WorkerGlobalScope!=="undefined"&&root instanceof WorkerGlobalScope){
   root.onmessage=e=>{const d=e.data||{};try{
     if(d.cmd==="analyze"){const r=analyze(d.mono,d.sr,(p,msg)=>root.postMessage({id:d.id,progress:p,msg}),d.opt);root.postMessage({id:d.id,ok:true,result:r});}
+    else if(d.cmd==="drums"){root.postMessage({id:d.id,ok:true,result:drums(d.mono,d.sr,d.beats,d.opt,(p,msg)=>root.postMessage({id:d.id,progress:p,msg}))});}
     else if(d.cmd==="melody"){root.postMessage({id:d.id,ok:true,result:melody(d.L,d.R,d.sr,d.opts)});}
   }catch(err){root.postMessage({id:d.id,ok:false,error:String(err&&err.message||err)});}};}
 else root.SongDSP=API;
