@@ -215,7 +215,7 @@ details.more>section+section{margin-top:18px}
   </details>
 </main>
 
-<script src="plan.js?v=20261213"></script>
+<script src="plan.js?v=20261217"></script>
 <script>
 "use strict";
 const NUL=document.createElement("div"),$=id=>document.getElementById(id)||NUL;
@@ -383,7 +383,8 @@ $("nSave").onclick=()=>{GSData.addNote({sec:$("nSec").value,good:$("nGood").valu
 /* the cycle */
 GSPlan.style();
 function draw(){const c=GSPlan.cycle(),rows=c.rows,nx=GSPlan.next(rows),go=$("planGo"),sk=$("planSkip");
-  $("planBar").innerHTML=GSPlan.barHTML(rows,nx&&nx.k);
+  const sl=GSPlan.today().find(r=>r.k==="sl");
+  $("planBar").innerHTML=GSPlan.barHTML(rows,nx&&nx.k,sl?[sl]:[]);
   const left=rows.reduce((a,r)=>a+Math.max(0,r.min*60-r.sec),0);
   $("cycTxt").innerHTML=`Cycle <b>${c.n}</b> · ${Math.ceil(left/60)} min to close${c.done?` · ${c.done} closed so far`:""}`;
   if(nx){go.href=nx.href;go.style.setProperty("--c",nx.col);go.classList.remove("fin");$("goIco").textContent=nx.ico;$("goSm").textContent=`Next in cycle ${c.n} · ${Math.ceil(Math.max(0,nx.min*60-nx.sec)/60)} min left`;$("goN").textContent=nx.n;}

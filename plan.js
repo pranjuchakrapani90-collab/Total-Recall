@@ -56,14 +56,19 @@ function skip(k){const c=cycle();let s=null;try{s=JSON.parse(localStorage.getIte
   const keys=(s&&s.cycle===c.done&&Array.isArray(s.keys))?s.keys.filter(x=>x!==k):[];keys.push(k);
   try{localStorage.setItem("gsp-skip",JSON.stringify({cycle:c.done,keys}));}catch(e){}}
 const mm=s=>{s=Math.floor(s);return Math.floor(s/60)+":"+pad(s%60);};
-function barHTML(rows,here){return `<div class="gsp-bar">${rows.map(r=>{const f=Math.min(1,r.sec/(r.min*60));
-  return `<a class="gsp-seg${r.k===here?" here":""}${f>=1?" done":""}" href="${r.href}" style="--c:${r.col}" title="${r.n}: ${mm(r.sec)} of ${r.min}:00"><i style="width:${f*100}%"></i><span>${f>=1?"✓ ":""}${r.ico} ${r.n}</span><b>${Math.min(r.min,Math.floor(r.sec/60))}/${r.min}</b></a>`;}).join("")}</div>`;}
+/* free: optional extra tiles outside the cycle (Song Lab, 17 Dec 2026), shown beside the cycle tiles with today's minutes */
+function barHTML(rows,here,free){free=free||[];const n=rows.length+free.length;
+  return `<div class="gsp-bar${n>2?" c3":""}" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${rows.map(r=>{const f=Math.min(1,r.sec/(r.min*60));
+  return `<a class="gsp-seg${r.k===here?" here":""}${f>=1?" done":""}" href="${r.href}" style="--c:${r.col}" title="${r.n}: ${mm(r.sec)} of ${r.min}:00"><i style="width:${f*100}%"></i><span>${f>=1?"✓ ":""}${r.ico} ${r.n}</span><b>${Math.min(r.min,Math.floor(r.sec/60))}/${r.min}</b></a>`;}).join("")}${free.map(r=>
+  `<a class="gsp-seg free${r.k===here?" here":""}" href="${r.href}" style="--c:${r.col}" title="${r.n}: ${mm(r.sec)} today (outside the cycle, counts towards the daily goal)"><i style="width:0"></i><span>${r.ico} ${r.n}</span><b>${Math.floor(r.sec/60)}<small> min today</small></b></a>`).join("")}</div>`;}
 const CSS=`.gsp-bar{display:grid;grid-template-columns:repeat(${act(dkey(new Date())).length},minmax(0,1fr));gap:6px}
 a.gsp-seg,.gsp-nudge a.gsp-seg{position:relative;overflow:hidden;display:flex!important;flex-direction:column;gap:2px;padding:8px 10px!important;border-radius:10px;background:#f1f5f9!important;color:#172033!important;text-decoration:none;font:600 12px/1.25 system-ui,-apple-system,"Segoe UI",sans-serif!important;border:2px solid transparent;box-shadow:none!important;min-width:0}
 .gsp-seg i{position:absolute;left:0;top:0;bottom:0;background:var(--c);opacity:.16}
 .gsp-seg.done i{opacity:.24}a.gsp-seg.here{border-color:var(--c)}
 .gsp-seg span,.gsp-seg b{position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gsp-seg b{font:700 15px ui-monospace,Menlo,Consolas,monospace!important;color:var(--c)!important}
+.gsp-bar.c3 .gsp-seg span{white-space:normal}.gsp-seg b small{font:600 11px system-ui,sans-serif;color:#64748b}
+a.gsp-seg.free{border:2px dashed #cbd5e1}a.gsp-seg.free.here{border-color:var(--c)}
 .gsp-nudge{position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top,0px));z-index:60;width:min(560px,calc(100% - 24px));background:#fff;border:1px solid #e5e7eb;border-radius:14px;box-shadow:0 10px 30px #0f172a33;padding:12px 14px;display:flex;flex-direction:column;gap:10px;font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:#172033}
 .gsp-nudge .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .gsp-nudge a,.gsp-nudge button{font:650 14px system-ui,sans-serif;border:0;border-radius:10px;padding:9px 14px;cursor:pointer;text-decoration:none}
