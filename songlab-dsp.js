@@ -11,6 +11,7 @@
         Chords: beat-by-beat pitch classes (treble + bass) matched to major, minor, 7 and m7 shapes,
         smoothed with a Viterbi pass so chords change mostly at bar starts and half-bars.
    drums(mono, sr, beats, opt)       which drum plays on each sixteenth (kick / snare / hi-hat), for Song Lab's Backing
+   unvocal(L, R, sr)                 the song with the centre (lead vocal) taken out, for Song Lab's Real track
    melody(L, R, sr, opts)       a short passage (the bars you looped), stereo at 22050 Hz
      opts = {mode:"vocal"|"lead", t0 (song time of the slice start), beats (song beat times), tune}
      -> {notes:[{t,d,m,s}]}  t,d in song seconds, m = MIDI note, s = strength
@@ -303,17 +304,43 @@ function drums(x,sr,beats,opt,progress){progress=progress||function(){};opt=opt|
   bars.forEach(s=>{const p=pat(s);if(cnt[p]>=3)return;let best=null,bd=1e9;common.forEach(c=>{const d=dist(p,c);if(d<bd){bd=d;best=c;}});
     if(best&&bd<=5)for(let j=0;j<M*4;j++){const k=s*4+j;if(k>=0&&k<nS)out[k]=+best[j];}});
   progress(1,"Drums read");return {p:Array.from(out).join(""),n:nB};}
+/* unvocal(L, R, sr)   the whole song in stereo at its own sample rate
+   -> {L, R, mono}  the song with the centre of the stereo picture taken out between 120 Hz and 9 kHz, where a lead vocal usually sits.
+      Per frequency bin, how alike left and right are (in level and in phase) decides how much is "centre"; that share of (L+R)/2 is
+      subtracted from both sides, smoothed over time. Bass and kick (below 120 Hz) and the cymbals' air (above 9 kHz) are left alone.
+      Anything else mixed in the centre (snare, a centred solo) gets quieter too. mono = true when the recording has almost no stereo,
+      so there's nothing to tell the voice apart by. 4096-point frames every 1024 samples, square-root Hann in and out. */
+function unvocal(L,R,sr,progress){progress=progress||function(){};const N=4096,H=1024,n=L.length,fft=fftFor(N);
+  const w=new Float32Array(N);for(let i=0;i<N;i++)w[i]=Math.sqrt(0.5-0.5*Math.cos(2*Math.PI*i/N));
+  const oL=new Float32Array(n),oR=new Float32Array(n),k0=Math.round(120/sr*N),k1=Math.min(N/2,Math.round(9000/sr*N)),msk=new Float32Array(N/2+1);
+  const lr=new Float64Array(N),li=new Float64Array(N),rr=new Float64Array(N),ri=new Float64Array(N);let side=0,mid=0;
+  const frames=Math.ceil((n+N)/H);
+  for(let f=0;f<frames;f++){const s=f*H-N;
+    for(let i=0;i<N;i++){const j=s+i,a=j>=0&&j<n;lr[i]=a?L[j]*w[i]:0;rr[i]=a?R[j]*w[i]:0;li[i]=0;ri[i]=0;}
+    fft(lr,li);fft(rr,ri);
+    for(let k=0;k<=N/2;k++){const pl=lr[k]*lr[k]+li[k]*li[k],pr=rr[k]*rr[k]+ri[k]*ri[k],cr=lr[k]*rr[k]+li[k]*ri[k];
+      if(k>=k0&&k<=k1){const dr=lr[k]-rr[k],di=li[k]-ri[k],sr2=lr[k]+rr[k],si=li[k]+ri[k];side+=dr*dr+di*di;mid+=sr2*sr2+si*si;}
+      let m=0;if(k>=k0&&k<=k1&&pl+pr>1e-12){const c=2*cr/(pl+pr);m=Math.max(0,Math.min(1,(c-0.55)/0.4));}
+      msk[k]=0.5*msk[k]+0.5*m;const g=msk[k],cre=g*(lr[k]+rr[k])/2,cim=g*(li[k]+ri[k])/2;
+      lr[k]-=cre;li[k]-=cim;rr[k]-=cre;ri[k]-=cim;
+      if(k>0&&k<N/2){lr[N-k]=lr[k];li[N-k]=-li[k];rr[N-k]=rr[k];ri[N-k]=-ri[k];}}
+    /* inverse FFT: conjugate, forward, conjugate, scale */
+    for(let i=0;i<N;i++){li[i]=-li[i];ri[i]=-ri[i];}fft(lr,li);fft(rr,ri);
+    for(let i=0;i<N;i++){const j=s+i;if(j>=0&&j<n){oL[j]+=lr[i]/N*w[i]/2;oR[j]+=rr[i]/N*w[i]/2;}}
+    if(f%200===0)progress(f/frames,"Taking out the vocals");}
+  progress(1,"Vocals out");return {L:oL,R:oR,mono:side<mid*0.004};}
 function doubleBeats(b){const o=[];for(let i=0;i<b.length;i++){o.push(b[i]);if(i+1<b.length)o.push(Math.round((b[i]+b[i+1])/2*1000)/1000);}
   if(b.length>1)o.push(Math.round((b[b.length-1]+(b[b.length-1]-b[b.length-2])/2)*1000)/1000);return o;}
 function halveBeats(b,keep){return b.filter((_,i)=>i%2===(keep?1:0));}
 
 /* ---------- worker glue ---------- */
-const API={analyze,melody,drums,doubleBeats,halveBeats,parseChord,chordName,respell,pcName,useFlats,findKey,QUAL,SHARP,FLAT,fftFor,stft,hann,decimate2};
+const API={analyze,melody,drums,unvocal,doubleBeats,halveBeats,parseChord,chordName,respell,pcName,useFlats,findKey,QUAL,SHARP,FLAT,fftFor,stft,hann,decimate2};
 if(typeof module!=="undefined"&&module.exports)module.exports=API;
 else if(typeof WorkerGlobalScope!=="undefined"&&root instanceof WorkerGlobalScope){
   root.onmessage=e=>{const d=e.data||{};try{
     if(d.cmd==="analyze"){const r=analyze(d.mono,d.sr,(p,msg)=>root.postMessage({id:d.id,progress:p,msg}),d.opt);root.postMessage({id:d.id,ok:true,result:r});}
     else if(d.cmd==="drums"){root.postMessage({id:d.id,ok:true,result:drums(d.mono,d.sr,d.beats,d.opt,(p,msg)=>root.postMessage({id:d.id,progress:p,msg}))});}
+    else if(d.cmd==="unvocal"){const r=unvocal(d.L,d.R,d.sr,(p,msg)=>root.postMessage({id:d.id,progress:p,msg}));root.postMessage({id:d.id,ok:true,result:r},[r.L.buffer,r.R.buffer]);}
     else if(d.cmd==="melody"){root.postMessage({id:d.id,ok:true,result:melody(d.L,d.R,d.sr,d.opts)});}
   }catch(err){root.postMessage({id:d.id,ok:false,error:String(err&&err.message||err)});}};}
 else root.SongDSP=API;

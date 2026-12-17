@@ -80,6 +80,15 @@ check("Slow in G",{bpm:72,bars:Array(3).fill(["G","D","Em","C"]).flat()},{pc:7,m
     const cell=dr.p.slice(i*4,i*4+4);if(b<8){qn++;if(/^0+$/.test(cell))quiet++;}else if(b%4===1){n2++;if(+cell[2]&1)and2++;}});
   ok(quiet>=qn-1,`drums: the 2 bars without drums stay empty (${quiet}/${qn} beats)`);
   ok(and2/n2>0.8,`drums: kick on the "and" of beat 2 in ${and2}/${n2} bars`);}
+/* vocal removal: the melody is in the centre, the chords are panned. Same noise both times, so with-melody minus without = the melody */
+{const song={bpm:100,bars:Array(2).fill(["C","G","Am","F"]).flat(),mel:mel1.filter(([b])=>b<32)};seed=5;const A2=build(song);seed=5;const B2=build({...song,mel:[]});
+  const mel=new Float32Array(A2.L.length);for(let i=0;i<mel.length;i++)mel[i]=(A2.L[i]-B2.L[i]);
+  const u=D.unvocal(A2.L,A2.R,SR),ua=D.unvocal(B2.L,B2.R,SR);let e0=0,e1=0,c0=0,c1=0;
+  for(let i=0;i<mel.length;i++){e0+=mel[i]*mel[i];const d=u.L[i]-ua.L[i];e1+=d*d;c0+=B2.L[i]*B2.L[i];}
+  /* chords stay: energy of the panned chord part in the no-melody mix, before and after */
+  const db=v=>(10*Math.log10(v)).toFixed(1);ok(e1<e0*0.1,`vocal removal: the centre melody drops ${db(e0/e1)} dB`);
+  let kept=0;for(let i=0;i<ua.L.length;i++)kept+=ua.L[i]*ua.L[i];ok(kept>c0*0.4,`vocal removal: the rest of the band keeps ${Math.round(kept/c0*100)}% of its energy`);
+  const m=D.unvocal(B2.mono,B2.mono,SR);ok(m.mono&&!u.mono,"vocal removal: a mono recording is spotted");}
 /* helpers */
 ok(D.respell("A#m",{pc:5,mode:"maj"})==="Bbm","Bb minor is written with a flat in F major");
 ok(JSON.stringify(D.parseChord("F#m7/C#"))===JSON.stringify({root:6,q:"m7",bass:1,pcs:[6,9,1,4]}),"chord names parse (F#m7/C#)");

@@ -53,6 +53,8 @@ input[type=text],input[type=number],input[type=search],select{font:500 15px var(
 .bkr{display:flex;flex-direction:column;gap:6px;margin-top:12px}
 .bkr>small{font:700 11.5px var(--body);color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .bko{display:flex;gap:6px;flex-wrap:wrap}.bko button{padding:8px 12px;font-size:13.5px}
+.bkkind{margin:2px 0 0}.bkkind button{flex:1;padding:11px 8px;font-size:14px}
+.rtrow{gap:6px;flex-wrap:nowrap}.rtrow.on .song{border-color:var(--acc)}
 .bkv{display:grid;grid-template-columns:56px 1fr 32px;align-items:center;gap:10px;font:600 13.5px var(--body)}.bkv input{width:100%;accent-color:var(--acc)}.bkv b{font:700 12px var(--mono);text-align:right;color:var(--muted)}
 .seg button.on{background:var(--ink);color:#fff}
 .facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
@@ -232,7 +234,7 @@ const IDB={db:null,
 
 /* ===================== analysis worker ===================== */
 let WK=null,wid=0;const wcb={};
-function worker(){if(!WK){WK=new Worker("songlab-dsp.js?v=20261217");
+function worker(){if(!WK){WK=new Worker("songlab-dsp.js?v=20261217b");
   WK.onmessage=e=>{const d=e.data||{},c=wcb[d.id];if(!c)return;if(d.progress!=null){c.p&&c.p(d.progress,d.msg);return;}delete wcb[d.id];d.ok?c.res(d.result):c.rej(new Error(d.error));};
   WK.onerror=e=>{Object.keys(wcb).forEach(k=>{wcb[k].rej(new Error(e.message||"the analysis stopped"));delete wcb[k];});WK=null;};}return WK;}
 function ask(msg,transfer,onP){return new Promise((res,rej)=>{const id=++wid;wcb[id]={res,rej,p:onP};worker().postMessage({...msg,id},transfer||[]);});}
@@ -387,6 +389,105 @@ function bkBeat(i,pos,t,sp){const M=BK.M,ch=BK.ch,c=ch[i],st0=bkStyle(),style=st
 function bkStop(){if(!BK.on)return;BK.on=false;clearInterval(BK.tm);BK.q=[];BK.endAt=0;if(BX){BX.nodes.forEach(n=>{try{n.stop();}catch(e){}});BX.nodes=[];}
   wake(false);flush();paintTransport();bkPaintInfo();}
 const bkTempoTxt=s=>pf.bkMode==="climb"?`${bkLo(s)}→${bkHi(s)} bpm`:`${bkFixed(s)} bpm`;
+/* ===================== Real track: the song's own band (no vocals) at your tempo =====================
+   Source: an instrumental / karaoke file you add, lined up with the song automatically, or the song itself with the centre
+   (where the lead vocal sits) taken out on this phone (songlab-dsp.js unvocal). Each tempo is rendered once with Signalsmith
+   Stretch (tempo changed, pitch kept), saved on the phone as a lossless 16-bit WAV and copied to Drive › Pranju OS › Song Lab. */
+const rtKey=(s,b)=>"rt:"+s.id+":"+b;
+const rtBpms=s=>Object.keys((s.rt&&s.rt.renders)||{}).map(Number).sort((a,b)=>a-b);
+const rtTarget=s=>Math.max(30,Math.min(bkSongBpm(s)*2,Math.round(pf.rtBpm&&pf.rtBpm[s.id]||bkSongBpm(s))));
+function rtQuality(s,bpm){const r=bpm/bkSongBpm(s),d=Math.abs(1-r);return d<0.005?["good","original tempo, untouched"]:d<=0.2?["good","clean"]:d<=0.35?["warn","a little smearing on drums and cymbals"]:["bad","noticeable smearing: Auto backing is cleaner this slow"];}
+function wavBlob(chs,sr){const n=chs[0].length,c=chs.length,b=new ArrayBuffer(44+n*c*2),v=new DataView(b),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i));};
+  w(0,"RIFF");v.setUint32(4,36+n*c*2,true);w(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,c,true);v.setUint32(24,sr,true);v.setUint32(28,sr*c*2,true);v.setUint16(32,c*2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,n*c*2,true);
+  let o=44;for(let i=0;i<n;i++)for(let k=0;k<c;k++){let x=chs[k][i];x=x>1?1:x<-1?-1:x;/* TPDF dither to 16 bits */x+=(Math.random()-Math.random())/65536;v.setInt16(o,Math.max(-32768,Math.min(32767,Math.round(x*32767))),true);o+=2;}
+  return new Blob([b],{type:"audio/wav"});}
+async function decodeFull(blob){const ab=await blob.arrayBuffer(),c=ac();return await new Promise((res,rej)=>{const p=c.decodeAudioData(ab,res,rej);if(p&&p.catch)p.catch(rej);});}
+const stereo=buf=>[buf.getChannelData(0),buf.numberOfChannels>1?buf.getChannelData(1):buf.getChannelData(0)];
+/* line an instrumental up with the song (10 ms steps, within ±30 s): first the loudness shape of the whole song (intro, verses,
+   breaks) finds the rough place, then the drum and note onsets near it set the exact one. Onsets alone repeat every beat. */
+function envOf(L,R,sr){const hop=Math.round(sr/100),n=Math.floor(L.length/hop),on=new Float32Array(n),ld=new Float32Array(n);let p=0;
+  for(let i=0;i<n;i++){let s=0;for(let j=i*hop;j<(i+1)*hop;j+=2){const x=(L[j]+R[j])/2;s+=x*x;}const v=Math.log(1e-6+s);on[i]=Math.max(0,v-p);p=v;ld[i]=v;}
+  const sm=new Float32Array(n),W=25;let acc=0;for(let i=0;i<n;i++){acc+=ld[i];if(i>=2*W+1)acc-=ld[i-2*W-1];sm[Math.max(0,i-W)]=acc/Math.min(i+1,2*W+1);}
+  let m=0;for(let i=0;i<n;i++)m+=sm[i];m/=n||1;for(let i=0;i<n;i++)sm[i]-=m;return {on,ld:sm};}
+function lineUp(A,B){/* lag (10 ms steps) with B[i+lag] ≈ A[i], and how sure */
+  const corr=(a,b,lag,step)=>{let c=0,n=0;for(let i=0;i<a.length;i+=step){const j=i+lag;if(j>=0&&j<b.length){c+=a[i]*b[j];n++;}}return n?c/n:0;};
+  /* loudness: Pearson correlation over the overlap, which must cover at least half of the shorter one */
+  const pear=(a,b,lag)=>{let sab=0,sa=0,sb=0,n=0;for(let i=0;i<a.length;i+=4){const j=i+lag;if(j>=0&&j<b.length){sab+=a[i]*b[j];sa+=a[i]*a[i];sb+=b[j]*b[j];n++;}}
+    return n*4<Math.min(a.length,b.length)*0.5?-1:sab/Math.sqrt(sa*sb+1e-12);};
+  let best=-1e9,bl=0;for(let lag=-3000;lag<=3000;lag+=2){const c=pear(A.ld,B.ld,lag);if(c>best){best=c;bl=lag;}}
+  let b2=-1e9,fl=bl,sum=0,n=0;for(let lag=bl-40;lag<=bl+40;lag++){const c=corr(A.on,B.on,lag,1);sum+=c;n++;if(c>b2){b2=c;fl=lag;}}
+  return {lag:fl,sure:b2/Math.max(1e-9,sum/n)};}
+async function rtSetSource(s,kind,file){stopAll();
+  try{let L,R,sr,off=0,sure=1;
+    if(kind==="inst"){if(file.size>120*1048576){toast("That file is over 120 MB.");return;}
+      busy("Opening the instrumental…",.1);const buf=await decodeFull(file);[L,R]=stereo(buf);sr=buf.sampleRate;
+      busy("Lining it up with the song…",.4);const sb=await audioBlob(s,m=>busy(m,.45));
+      if(sb){const sbuf=await decodeFull(sb),[sL,sR]=stereo(sbuf),lu=lineUp(envOf(sL,sR,sbuf.sampleRate),envOf(L,R,sr));off=lu.lag/100;sure=lu.sure;}
+      else sure=0;}
+    else{const sb=await audioBlob(s,m=>busy(m,.1));if(!sb){busy(null);toast("The song's audio isn't on this phone.");return;}
+      busy("Opening the song…",.15);const buf=await decodeFull(sb);sr=buf.sampleRate;const [a,b]=stereo(buf);
+      const r=await ask({cmd:"unvocal",L:a.slice(),R:b.slice(),sr},null,(p,m)=>busy(m+"…",.2+p*.7));
+      if(r.mono){busy(null);toast("This recording is mono, so the voice can't be told apart from the band. Add an instrumental file instead.");return;}L=r.L;R=r.R;}
+    busy("Saving…",.95);await IDB.put(rtKey(s,"src"),wavBlob([L,R],sr));
+    for(const b of rtBpms(s))await IDB.del(rtKey(s,b));
+    s.rt={src:kind,name:file?cleanName(file.name):"",off:Math.round(off*1000)/1000,sure:kind==="inst"?Math.round(sure*10)/10:null,renders:{}};touch(s);save();scheduleSync();busy(null);renderSoft();
+    toast(kind==="inst"?(sure>=3?`Instrumental lined up with the song (${off>=0?"+":""}${off.toFixed(2)} s).`:"Couldn't line it up with the song for sure: check the chart against the music."):"Vocals taken out. Now make a track at your tempo.");
+  }catch(e){busy(null);toast("Couldn't set up the real track: "+(e&&e.message||e));renderSoft();}}
+let SSL=null;function loadStretch(){if(window.SignalsmithStretch)return Promise.resolve();if(SSL)return SSL;
+  SSL=new Promise((res,rej)=>{const sc=document.createElement("script");sc.src="signalsmith-stretch.js?v=132";sc.onload=res;sc.onerror=()=>{SSL=null;rej(new Error("the tempo engine didn't load (are you offline?)"));};document.head.appendChild(sc);});return SSL;}
+async function rtMake(s,bpm){stopAll();if(!s.rt)return;
+  try{busy("Opening the source…",.05);const src=await rtSrcBlob(s);if(!src)throw new Error("the source isn't on this phone");
+    const buf=await decodeFull(src),sr=buf.sampleRate,rate=bpm/bkSongBpm(s),[L,R]=stereo(buf);let out;
+    if(Math.abs(rate-1)<0.005)out=src;
+    else{busy(`Changing the tempo to ${bpm} bpm…`,.2);await loadStretch();
+      const off=new OfflineAudioContext(2,Math.ceil(buf.duration/rate*sr)+Math.round(sr*.2),sr),node=await SignalsmithStretch(off);node.connect(off.destination);
+      await node.addBuffers([L.slice(),R.slice()]);node.schedule({active:true,input:0,rate,output:0});
+      const t0=Date.now(),est=buf.duration/rate,tick=setInterval(()=>busy(`Changing the tempo to ${bpm} bpm…`,Math.min(.9,.2+(Date.now()-t0)/1000/Math.max(4,est/6)*.7)),500);
+      let r;try{r=await off.startRendering();}finally{clearInterval(tick);}
+      busy("Saving…",.95);out=wavBlob(stereo(r),sr);}
+    await IDB.put(rtKey(s,bpm),out);s.rt.renders[bpm]={dur:Math.round(buf.duration/rate*10)/10,at:Date.now()};pf.rtSel={...(pf.rtSel||{}),[s.id]:bpm};savePf();
+    touch(s);save();scheduleSync();busy(null);renderSoft();toast(`Track ready at ${bpm} bpm.`);rtToDrive(s,bpm,out);
+  }catch(e){busy(null);toast("Couldn't make the track: "+(e&&e.message||e));renderSoft();}}
+async function rtSrcBlob(s){let b=await IDB.get(rtKey(s,"src")).catch(()=>null);if(b)return b;
+  if(s.rt&&s.rt.srcDrive&&window.PosDrive&&PosDrive.connected()){busy("Downloading the source from Drive…",.1);b=await PosDrive.download(s.rt.srcDrive);await IDB.put(rtKey(s,"src"),b).catch(()=>{});return b;}return null;}
+async function rtBlob(s,bpm){let b=await IDB.get(rtKey(s,bpm)).catch(()=>null);if(b)return b;const r=s.rt&&s.rt.renders[bpm];
+  if(r&&r.driveId&&window.PosDrive&&PosDrive.connected()){busy("Downloading the track from Drive…",.2);b=await PosDrive.download(r.driveId);busy(null);await IDB.put(rtKey(s,bpm),b).catch(()=>{});return b;}return null;}
+async function rtToDrive(s,bpm,blob){try{if(!window.PosDrive||!PosDrive.connected())return;
+    const f=await PosDrive.uploadSub("songlab","Song Lab",`${s.name} · no vocals · ${bpm} bpm.wav`,blob,{pos:"songlab",song:s.id,rt:String(bpm)});
+    const x=st.songs[s.id];if(x&&x.rt&&x.rt.renders[bpm]){x.rt.renders[bpm].driveId=f.id;touch(x);save();scheduleSync();if(V.tab==="backing")renderSoft();}
+  }catch(e){console.warn("Real track Drive copy",e);}}
+async function rtDelete(s,bpm){stopAll();const r=s.rt&&s.rt.renders[bpm];if(!r)return;await IDB.del(rtKey(s,bpm));
+  if(r.driveId&&window.PosDrive)PosDrive.trash(r.driveId).catch(()=>{});delete s.rt.renders[bpm];touch(s);save();scheduleSync();renderSoft();}
+/* the player: song time = track time × rate − offset */
+const RT={el:null,url:null,key:null,rate:1,off:0,raf:0};
+async function rtPlay(){const s=curSong();if(!s||!s.rt)return;const bpm=(pf.rtSel||{})[s.id];if(!bpm||!s.rt.renders[bpm]){toast("Make a track at your tempo first.");return;}
+  const k=rtKey(s,bpm);if(RT.key!==k){const b=await rtBlob(s,bpm);if(!b){toast("This track isn't on this phone"+(s.rt.renders[bpm].driveId?" and Drive isn't connected.":". Make it again here."));return;}
+    if(RT.url)URL.revokeObjectURL(RT.url);RT.url=URL.createObjectURL(b);const el=RT.el||new Audio();el.preload="auto";el.src=RT.url;RT.el=el;RT.key=k;
+    el.onplay=()=>{wake(true);paintTransport();rtRaf();};el.onpause=()=>{wake(false);paintTransport();flush();};el.onended=()=>{paintTransport();flush();};}
+  RT.rate=bpm/bkSongBpm(s);RT.off=s.rt.off||0;const el=RT.el,lt=pf.loop!==false&&loopTimes(s);
+  if(V.rtFrom!=null){el.currentTime=Math.max(0,(V.rtFrom+RT.off)/RT.rate);V.rtFrom=null;}
+  if(lt){const a=(lt.t0+RT.off)/RT.rate,b=(lt.t1+RT.off)/RT.rate;if(el.currentTime<a-0.05||el.currentTime>=b-0.05)el.currentTime=Math.max(0,a);}
+  if(el.ended)el.currentTime=0;
+  if(pf.countIn){await countIn(s.an.meter||4,60/bpm);if(!CI.ok)return;}
+  try{await el.play();}catch(e){toast("Couldn't start the track: "+e.message);}}
+function rtRaf(){cancelAnimationFrame(RT.raf);const f=()=>{const s=curSong();if(!RT.el||RT.el.paused||!s)return;
+    const lt=pf.loop!==false&&loopTimes(s);if(lt){const b=(lt.t1+RT.off)/RT.rate;if(RT.el.currentTime>=b-0.015)RT.el.currentTime=Math.max(0,(lt.t0+RT.off)/RT.rate);}
+    paintCursor(s,RT.el.currentTime*RT.rate-RT.off);RT.raf=requestAnimationFrame(f);};RT.raf=requestAnimationFrame(f);}
+const rtOn=()=>!!(RT.el&&!RT.el.paused);
+function realHTML(s){const sb=bkSongBpm(s),R=s.rt,tg=rtTarget(s),q=rtQuality(s,tg),L=rtBpms(s),sel=(pf.rtSel||{})[s.id],have=R&&R.renders[tg];
+  const src=!R?`<p class="tiny muted">Pick where the band comes from. An official instrumental or karaoke version sounds best; taking the vocals out here works on most stereo recordings but also softens anything else mixed in the centre (often the snare or a lead solo).</p>
+      <div class="add"><label>🎼 Instrumental file<small>karaoke / no-vocals version, lined up automatically</small><input type="file" id="rtFile" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac" hidden></label>
+        <button type="button" data-rtunvocal="1">🎤 Take the vocals out<small>${V.noAudio?"needs the song's audio on this phone":"from this song, on this phone"}</small></button></div>`
+    :`<div class="row between small"><span>Band: <b>${R.src==="inst"?"instrumental file"+(R.name?` · ${esc(R.name)}`:""):"this song, vocals taken out"}</b>${R.src==="inst"?` <span class="muted">· lined up ${R.off>=0?"+":""}${(R.off||0).toFixed(2)} s${R.sure!=null&&R.sure<3?" (not sure, check by ear)":""}</span>`:""}</span>
+      <button type="button" class="linkb" data-rtchange="1">change</button></div>${V.rtChange?`<div class="add" style="margin-top:8px"><label>🎼 Instrumental file<small>replaces the tracks made so far</small><input type="file" id="rtFile" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac" hidden></label><button type="button" data-rtunvocal="1">🎤 Take the vocals out<small>replaces the tracks made so far</small></button></div>`:""}`;
+  const make=R?`<div class="bkr"><small>Tempo</small><div class="row kpt"><span class="sp"><button type="button" data-rtt="-1" aria-label="Slower">−</button><b>${tg} bpm</b><button type="button" data-rtt="1" aria-label="Faster">+</button></span>
+      <span class="tiny muted">${Math.round(tg/sb*100)}% of the song's ${sb} bpm</span></div>
+      <p class="tiny" style="color:var(--${q[0]==="good"?"good":q[0]==="warn"?"warn":"bad"})">Sound at ${tg} bpm: ${q[1]}.</p>
+      <div class="row">${have?`<button type="button" data-rtsel="${tg}" class="${sel===tg?"on":""}">${sel===tg?"✓ Selected for ▶ Track":"Use this track"}</button>`:`<button type="button" class="pri" data-rtmake="${tg}">Make the track at ${tg} bpm</button>`}</div></div>`:"";
+  const list=L.length?`<div class="bkr"><small>Your tracks</small><div class="tablist">${L.map(b=>{const r=R.renders[b];return `<div class="row between rtrow${sel===b?" on":""}"><button type="button" class="song" data-rtsel="${b}" style="flex:1"><div style="min-width:0"><b>${b} bpm</b><span>${mmss(r.dur)} · ${r.driveId?"☁ in Drive":window.PosDrive&&PosDrive.connected()?"copying to Drive…":"this phone only"}</span></div><em>${sel===b?"▶ selected":"select"}</em></button><button type="button" class="linkb danger" data-rtdel="${b}">delete</button></div>`;}).join("")}</div></div>`:"";
+  return `<section class="card" id="rtCard"><h3>Real track</h3>${src}${make}${list}
+    ${R?`<p class="tiny muted" style="margin-top:8px">Each tempo is made once (about a minute on the phone), then plays straight away. Saved as a lossless WAV on this phone${window.PosDrive&&PosDrive.connected()?" and in Drive › Pranju OS › Song Lab":""}. The chord chart follows the track; Loop bars and tapping a bar work as usual.</p>`:""}</section>`;}
+
 const bkInfoTxt=s=>BK.on&&BK.sid===s.id?`▶ ${Math.round(BK.bpmNow)} bpm now`:"";
 function bkPaintInfo(){const s=curSong();if(!s||V.tab!=="backing")return;const a=$("bkInfo"),b=$("bkTempo"),c=$("tBk");if(a)a.textContent=bkInfoTxt(s);if(b)b.textContent=bkTempoTxt(s);if(c)c.textContent=bkTempoTxt(s);}
 
@@ -431,7 +532,7 @@ function shapeSVG(name){const sh=shapeOf(name);if(!sh)return "";const fr=sh.fret
 
 /* ===================== time: every second something is playing counts ===================== */
 let lastTick=performance.now(),wasPlaying=false,dirty=false,goalToastDay=null;
-function playingNow(){return (P.el&&!P.el.paused)||!!CK.on||!!TP.on||!!CI.on||!!(KP&&KP.on)||!!(BK&&BK.on);}
+function playingNow(){return (P.el&&!P.el.paused)||!!CK.on||!!TP.on||!!CI.on||!!(KP&&KP.on)||!!(BK&&BK.on)||!!(typeof RT!=="undefined"&&RT.el&&!RT.el.paused);}
 function credit(sec){const k=dkey(new Date());st.days[k]=r1((st.days[k]||0)+sec);if(V.song)st.ss[V.song]=r1((st.ss[V.song]||0)+sec);dirty=true;}
 setInterval(()=>{const now=performance.now(),dt=(now-lastTick)/1000;lastTick=now;const pl=playingNow();
   if(pl&&wasPlaying)credit(Math.min(dt,90)); // a gap while the phone slept doesn't count
@@ -474,7 +575,8 @@ const CI={on:false,ok:true,tm:0};
 function countIn(n,spb){return new Promise(res=>{const c=ac(),t0=c.currentTime+.08;for(let i=0;i<n;i++)click(t0+i*spb,i===0);CI.on=true;CI.ok=true;paintTransport();
   CI.tm=setTimeout(()=>{CI.on=false;res();},(n*spb)*1000+40);CI.cancel=()=>{clearTimeout(CI.tm);CI.on=false;CI.ok=false;res();};});}
 function seekBar(k){const s=curSong();if(!s)return;const B=barsOf(s.an),b=B[k];if(!b)return;const t=s.an.beats[firstBeat(b)];
-  if(BK.on){BK.i=Math.max(BK.a,Math.min(BK.b,firstBeat(b)));BK.last=null;return;}if(V.tab==="backing"){V.bkFrom=firstBeat(b);paintCursor(s,t);return;}
+  if(BK.on){BK.i=Math.max(BK.a,Math.min(BK.b,firstBeat(b)));BK.last=null;return;}if(V.tab==="backing"&&pf.bkKind==="real"){if(RT.el&&RT.key&&s.rt){RT.el.currentTime=Math.max(0,(t+(s.rt.off||0))/RT.rate);}else V.rtFrom=t;paintCursor(s,t);return;}
+  if(V.tab==="backing"){V.bkFrom=firstBeat(b);paintCursor(s,t);return;}
   if(CK.on){CK.i=firstBeat(b);return;}if(P.el&&P.id===s.id){P.el.currentTime=t;paintCursor(s,t);}else V.pos=t;}
 
 /* ===================== player: chords with a click (no song) ===================== */
@@ -521,7 +623,7 @@ function playTab(fromBar){const t=st.tabs[V.tabId],s=curSong();if(!t||!s)return;
 function soundCol(t,c,at){const b=t.bars[c.bar];if(!b)return;const bpm=(t.bpm||(curSong()||{an:{bpm:90}}).an.bpm)*pf.speed;
   for(let s=0;s<6;s++){const cell=b.n[c.col+","+s];if(!cell)continue;const m=cellPitch(s,cell);if(m!=null)pluck(m,at,60/bpm*1.6,.2);}}
 function stopTab(){if(!TP.on)return;TP.on=false;clearInterval(TP.tm);cancelAnimationFrame(TP.raf);if(P.el&&!P.el.paused)P.el.pause();wake(false);paintTabCol(null);flush();paintTransport();}
-function stopAll(){if(CI.on&&CI.cancel)CI.cancel();huntHalt();if(P.el&&!P.el.paused)P.el.pause();stopClicks();stopTab();kpStop();bkStop();}
+function stopAll(){if(CI.on&&CI.cancel)CI.cancel();huntHalt();if(P.el&&!P.el.paused)P.el.pause();stopClicks();stopTab();kpStop();bkStop();if(RT.el&&!RT.el.paused)RT.el.pause();}
 
 let WL=null;async function wake(on){try{if(on&&!WL&&navigator.wakeLock){WL=await navigator.wakeLock.request("screen");WL.addEventListener("release",()=>{WL=null;});}else if(!on&&WL&&!playingNow()){await WL.release();WL=null;}}catch(e){}}
 
@@ -664,7 +766,9 @@ function chordsHTML(s){const an=s.an,B=barsOf(an),ch=chordsOf(s),M=an.meter||4,L
 /* ----- Backing ----- */
 function backingHTML(s){const sb=bkSongBpm(s),climb=pf.bkMode==="climb",v=bkVol(),lo=bkLo(s),hi=bkHi(s);
   const opt=(k,list,cur)=>`<div class="bko">${list.map(([x,n])=>`<button type="button" data-bkset="${k}:${x}" class="${cur===x?"on":""}">${n}</button>`).join("")}</div>`;
-  return `<section class="card" id="bkCard"><div class="row between"><h3>Auto backing</h3><span class="small" id="bkInfo" style="color:var(--acc-ink);font-weight:700">${bkInfoTxt(s)}</span></div>
+  const kind=`<div class="bko bkkind">${[["auto","🥁 Auto backing"],["real","🎧 Real track"]].map(([x,n])=>`<button type="button" data-bkkind="${x}" class="${(pf.bkKind||"auto")===x?"on":""}">${n}</button>`).join("")}</div>`;
+  if(pf.bkKind==="real")return kind+realHTML(s)+chordsHTML(s);
+  return kind+`<section class="card" id="bkCard"><div class="row between"><h3>Auto backing</h3><span class="small" id="bkInfo" style="color:var(--acc-ink);font-weight:700">${bkInfoTxt(s)}</span></div>
     <p class="tiny muted">Drums, bass and keys played from this song's chord chart. Every note is played fresh at your tempo, so it stays clean at any speed.${SF.ok?"":" The keys and bass are real instrument samples, downloaded once the first time you play."}</p>
     <div class="bkr"><small>Tempo</small>${opt("bkMode",[["fixed","Fixed"],["climb","Climb"]],climb?"climb":"fixed")}
       <div class="row kpt"><span class="sp"><button type="button" data-bkt="-1" aria-label="Slower">−</button><b id="bkTempo">${bkTempoTxt(s)}</b><button type="button" data-bkt="1" aria-label="Faster">+</button></span>
@@ -1109,18 +1213,19 @@ function hearNotes(N){if(!N||!N.length)return;stopAll();const c=ac(),t0=c.curren
 /* ===================== transport ===================== */
 function paintTransport(){const tr=$("transport"),s=curSong();if(!s){tr.hidden=true;return;}tr.hidden=false;
   const tabMode=V.tab==="tabs"&&V.tabId&&st.tabs[V.tabId],hunt=V.tab==="hunt",
-    bk=V.tab==="backing",on=bk?BK.on:tabMode?TP.on||CI.on:hunt?((P.el&&!P.el.paused)||CI.on||!!HG.tm):(pf.src==="click"?CK.on:((P.el&&!P.el.paused)||CI.on));
-  const lbl=on?"■ Stop":bk?"▶ Backing":tabMode?"▶ Tab":hunt?"▶ Play":pf.src==="click"?"▶ Click":"▶ Play";
+    bk=V.tab==="backing",rk=bk&&pf.bkKind==="real",on=rk?(rtOn()||CI.on):bk?BK.on:tabMode?TP.on||CI.on:hunt?((P.el&&!P.el.paused)||CI.on||!!HG.tm):(pf.src==="click"?CK.on:((P.el&&!P.el.paused)||CI.on));
+  const lbl=on?"■ Stop":rk?"▶ Track":bk?"▶ Backing":tabMode?"▶ Tab":hunt?"▶ Play":pf.src==="click"?"▶ Click":"▶ Play";
   tr.innerHTML=`<div class="tin"><button type="button" class="play${on?" on":""}" data-tplay="1">${lbl}</button>
     ${tabMode||hunt||bk?"":`<button type="button" class="ic" data-src="1" title="Play the song, or chords with a click">${pf.src==="click"?"🥁":"🎧"}</button>`}
     <button type="button" class="ic${pf.loop!==false?" on":""}" data-tloop="1" title="Loop">🔁</button>
-    ${bk?`<span class="sp"><button type="button" data-bkt="-1" aria-label="Slower">−</button><span id="tBk">${bkTempoTxt(s)}</span><button type="button" data-bkt="1" aria-label="Faster">+</button></span>`:`<span class="sp"><button type="button" data-spd="-1" aria-label="Slower">−</button><span>${Math.round(pf.speed*100)}%</span><button type="button" data-spd="1" aria-label="Faster">+</button></span>`}
+    ${rk?`<span class="sp"><span>${(pf.rtSel||{})[s.id]&&s.rt&&s.rt.renders[(pf.rtSel||{})[s.id]]?(pf.rtSel||{})[s.id]+" bpm":"no track"}</span></span>`:bk?`<span class="sp"><button type="button" data-bkt="-1" aria-label="Slower">−</button><span id="tBk">${bkTempoTxt(s)}</span><button type="button" data-bkt="1" aria-label="Faster">+</button></span>`:`<span class="sp"><button type="button" data-spd="-1" aria-label="Slower">−</button><span>${Math.round(pf.speed*100)}%</span><button type="button" data-spd="1" aria-label="Faster">+</button></span>`}
     <span class="tm" id="tTime"></span></div>`;paintTime();}
 
 /* ===================== events ===================== */
 function wireAfter(){beatEls=[];barEls=[];lastNow=-2;
   const ch=$("chart");if(ch){barEls=[...ch.querySelectorAll(".bar")];ch.querySelectorAll(".bc").forEach(e=>{const i=+e.dataset.beat;if(i>=0)beatEls[i]=e;});
     const s=curSong();paintCursor(s,P.el&&P.id===s.id?P.el.currentTime:(V.pos||0));}
+  const rf=$("rtFile");if(rf)rf.onchange=()=>{const f=rf.files&&rf.files[0],s=curSong();if(f&&s){V.rtChange=false;rtSetSource(s,"inst",f);}rf.value="";};
   const fi=$("fileIn");if(fi)fi.onchange=()=>{const f=fi.files&&fi.files[0];if(f)importBlob(f,f.name,"");fi.value="";};
   const dq=$("dq");if(dq)dq.onkeydown=e=>{if(e.key==="Enter")driveSearch(dq.value.trim());};
   const tn=$("tabName");if(tn)tn.onchange=()=>{const t=st.tabs[V.tabId];if(t){t.name=tn.value.trim()||"Tab";touch(t);save();scheduleSync();}};
@@ -1157,6 +1262,7 @@ document.addEventListener("click",async e=>{let T=e.target.closest("button,.bc,[
     playSong();return;}
   if(d.tplay){const tabMode=V.tab==="tabs"&&V.tabId;
     if(tabMode){if(TP.on||CI.on){if(CI.on&&CI.cancel)CI.cancel();stopTab();}else{if(pf.withSong&&st.tabs[V.tabId].bar0!=null&&s)await prepAudio(s);playTab(V.sel?V.sel.b:0);}return;}
+    if(V.tab==="backing"&&pf.bkKind==="real"){if(CI.on){CI.cancel();return;}if(rtOn()){RT.el.pause();return;}rtPlay();return;}
     if(V.tab==="backing"){BK.on?bkStop():bkStart();return;}
     if(pf.src==="click"){CK.on?stopClicks():playClicks();return;}
     if(CI.on){CI.cancel();return;}if(P.el&&!P.el.paused){P.el.pause();return;}playSong();return;}
@@ -1167,6 +1273,13 @@ document.addEventListener("click",async e=>{let T=e.target.closest("button,.bc,[
   if(d.bkt&&s){const dir=+d.bkt;if(pf.bkMode==="climb")pf.bkLo=Math.max(20,Math.min(Math.max(20,bkSongBpm(s)-20),bkLo(s)+5*dir));else pf.bkBpm=Math.max(30,Math.min(bkSongBpm(s)+40,bkFixed(s)+2*dir));savePf();bkPaintInfo();return;}
   if(d.bkset&&s){const [k,x]=d.bkset.split(":");pf[k]=x;savePf();renderSoft();return;}
   if(d.bkreset&&s){pf.bkLo=40;savePf();renderSoft();return;}
+  if(d.bkkind){stopAll();pf.bkKind=d.bkkind;savePf();renderSoft();paintTransport();return;}
+  if(d.rtunvocal&&s){V.rtChange=false;rtSetSource(s,"unvocal");return;}
+  if(d.rtchange){V.rtChange=!V.rtChange;renderSoft();return;}
+  if(d.rtt&&s){pf.rtBpm={...(pf.rtBpm||{}),[s.id]:Math.max(30,Math.min(bkSongBpm(s)*2,rtTarget(s)+2*(+d.rtt)))};savePf();renderSoft();return;}
+  if(d.rtmake&&s){rtMake(s,+d.rtmake);return;}
+  if(d.rtsel&&s){stopAll();pf.rtSel={...(pf.rtSel||{}),[s.id]:+d.rtsel};pf.rtBpm={...(pf.rtBpm||{}),[s.id]:+d.rtsel};savePf();renderSoft();paintTransport();return;}
+  if(d.rtdel&&s){if(confirmTwice(T,"Delete?"))rtDelete(s,+d.rtdel);return;}
   /* note hunt */
   if(d.hsec&&s){selectSec(s,d.hsec,true);return;}
   if(d.hnew&&s){HR.on=false;const t=playhead(s);addSec(s,t);V.hFree=false;V.hint=null;seekTo(s,t);renderSoft();toast("New section: set its start and end, then loop it.");return;}
@@ -1264,7 +1377,7 @@ function songMenu(s){sheet(`<div class="row between"><h3>${esc(s.name)}</h3><but
     if(b.dataset.rn){s.name=el.querySelector("#snName").value.trim()||s.name;touch(s);save();scheduleSync();close();renderSoft();}
     else if(b.dataset.bk){close();toast("Copying to Drive…");await backupToDrive(s);toast(st.songs[s.id]&&st.songs[s.id].driveId?"Copied to Drive.":"Couldn't copy to Drive.");}
     else if(b.dataset.delsong&&confirmTwice(b,"Delete?")){stopAll();const now=Date.now();st.del[s.id]=now;tabsOf(s.id).forEach(t=>{st.del[t.id]=now;delete st.tabs[t.id];});delete st.songs[s.id];
-      save();scheduleSync();IDB.del(s.id);if(s.ownDrive&&s.driveId&&window.PosDrive)PosDrive.trash(s.driveId).catch(()=>{});
+      save();scheduleSync();IDB.del(s.id);IDB.del(rtKey(s,"src"));rtBpms(s).forEach(b=>{IDB.del(rtKey(s,b));const r=s.rt.renders[b];if(r.driveId&&window.PosDrive)PosDrive.trash(r.driveId).catch(()=>{});});if(s.ownDrive&&s.driveId&&window.PosDrive)PosDrive.trash(s.driveId).catch(()=>{});
       if(P.id===s.id){P.id=null;if(P.url)URL.revokeObjectURL(P.url);P.url=null;}DEC={id:null};close();V.song=null;render();toast("Song deleted.");}});});}
 async function fixGrid(s,how){if(V.noAudio){toast("The song's audio isn't on this phone, so the grid can't be re-read here.");return;}stopAll();
   const an=s.an,opt={meter:an.meter||4};
