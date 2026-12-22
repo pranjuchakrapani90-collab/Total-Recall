@@ -87,7 +87,7 @@ td.dl{text-align:right}
   <div id="err" class="err" hidden></div>
   <div id="out"></div>
 </main>
-<script src="apdcl-rev.js?v=20261211c"></script>
+<script src="apdcl-rev.js?v=20261222a"></script>
 <script>
 "use strict";
 /* APDCL Studio · the SDE's own revenue studio (11 Dec 2026).
@@ -126,8 +126,10 @@ function table(head,rows,opt){opt=opt||{};return '<div class="tw"><table><thead>
 
 /* ---------- months ---------- */
 function monthsList(x){const s=new Set([...Object.keys(x.months),...Object.keys(x.ehd),...Object.keys(x.com)]);return [...s].filter(Boolean).sort().reverse();}
+/* Overview and Assessment also offer months that have assessment money but no MRR yet (e.g. the running month) */
+function tabMonths(x,t){const ms=monthsList(x);return t==="home"||t==="assess"?[...new Set([...ms,...(x.penaltyCash||[]).map(o=>o.month)])].filter(Boolean).sort().reverse():ms;}
 let sel=null;
-function curMonth(x){const ms=monthsList(x);if(sel&&ms.includes(sel))return sel;const withMrr=ms.filter(m=>x.months[m]&&x.months[m].mrr);sel=withMrr[0]||ms[0]||null;return sel;}
+function curMonth(x,t){const ms=tabMonths(x,t);if(sel&&ms.includes(sel))return sel;const withMrr=ms.filter(m=>x.months[m]&&x.months[m].mrr);return withMrr[0]||ms[0]||null;}
 
 /* ---------- reading files ---------- */
 function loadXlsx(){return window.XLSX?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";s.onload=res;s.onerror=()=>rej(new Error("couldn't load the spreadsheet reader (are you online?)"));document.head.appendChild(s);});}
@@ -235,7 +237,7 @@ const DL={
   async notBilled(m){const cons=await needRows("mrr:"+m,"MRR for "+ML(m));if(!cons)return;
     csv("Not billed "+m,["Consumer no","Name","Address","Type","DTR","Feeder","Meter status","Outstanding"],cons.filter(c=>c.bill==="Not Billed").map(c=>[c.no,c.name,c.addr,c.type,c.dtr,c.feeder,c.meter,c.out]));},
   async assess(m){const cons=await needRows("mrr:"+m,"MRR for "+ML(m));if(!cons)return;const bills=Object.values((await iget("penalty"))||{}),by={};bills.forEach(b=>(by[b.no]||(by[b.no]=[])).push(b));
-    csv("Assessment realised "+m,["Consumer no","Name","Type","Assessment units","Assessment demand","Assessment paid","Bill(s) found","Detected − recorded on bill"],
+    csv("Assessment as per MRR "+m,["Consumer no","Name","Type","Assessment units","Assessment demand","Assessment paid","Bill(s) found","Detected − recorded on bill"],
       cons.filter(c=>c.au||c.assDem).map(c=>[c.no,c.name,c.type,c.au,c.assDem,c.assPay,(by[c.no]||[]).map(b=>b.bill).join(" "),(by[c.no]||[]).map(b=>U.r2(b.det-b.rec)).join(" ")]));},
   async dues(kind){const b=await needRows("bps","Billing Payment Status");if(!b)return;const x=load(),set=settings(x),coll=Object.values((await iget("coll"))||{}),L=local(),lastM=(L.mrr||[]).slice(-1)[0],cons=lastM?await iget("mrr:"+lastM):null,types={};
     if(cons)cons.forEach(c=>types[c.no]=c.type);const pays={};coll.forEach(r=>{if(r.type==="ENERGY BILL")(pays[r.no]||(pays[r.no]=[])).push(r);});
@@ -249,17 +251,35 @@ const DL={
     const rows=bills.map(b=>[b,A.billFigures(b,rech)]).filter(([b,f])=>state==="all"||f.state===state||(state==="open"&&(f.state==="unpaid"||f.state==="part"||f.state==="adjusted")))
       .sort((a,b)=>a[0].date<b[0].date?1:-1).map(([b,f])=>[b.bill,dmy(b.date),b.no,b.name,b.addr,b.kind==="theft"?"Theft / tampering":"Non-existing consumer",b.det,b.rec,f.units,f.gross,b.compound,f.paid,f.adj,f.rech,f.awaiting,f.left,f.realised,f.state,b.by]);
     csv("Penalty bills "+state,["Bill no","Bill date","Consumer no","Name","Address","Type","Detected units","Recorded units","Assessed units","Bill gross","Compounding","Paid","Adjusted to balance","Recovered by recharge","Awaiting recharge","Left unpaid","Realised","State","Prepared by"],rows);},
+  async rechrec(m){const all=await needRows("penalty","Penalty report");if(!all)return;const rc=await needRows("recharge","smart prepaid recharge report");if(!rc)return;
+    csv("Assessment recovered by recharge "+m,["Consumer no","Name","Bill no","Bill date","Bill month","Adjusted to balance","Recharge date","Receipt no","Recharge amount","Counted as realised","Still awaiting recharge"],
+      A.rechargeLedger(Object.values(all),Object.values(rc)).filter(e=>e.date.slice(0,7)===m).map(e=>[e.no,e.name,e.bill,dmy(e.billDate),ML(e.billDate.slice(0,7)),e.adj,dmy(e.date),e.receipt,e.recharge,e.amt,e.left]));},
   async negbal(min){const nb=await needRows("negbal","negative balance list");if(!nb)return;
     csv("Negative balance "+nb.asOf,["Consumer no","Name","Address","Category","Mobile","Department","Balance","Last recharge","Last recharge amt","Last reading"],
       nb.consumers.filter(c=>c.bal<-(min||0)).sort((a,b)=>a.bal-b.bal).map(c=>[c.no,c.name,c.addr,c.cat,c.ph,c.dept,c.bal,dmy(c.lastRc),c.lastRcAmt,dmy(c.lastRead)]));}};
+
+/* assessment realised in month m by the day the money came: receipts + prepaid recharges against an adjusted bill */
+function realisedCard(x,m,full){const S=((x.months[m]||{}).mrr||{}).assess,known=(x.penalty||[]).length>0,o=(x.penaltyCash||[]).find(c=>c.month===m);
+  if(!S&&!known)return "";let h='<div class="card'+(full?" hero":"")+'"><h2>Assessment realised <small>in '+ML(m)+", by date of payment or recharge</small></h2>";
+  if(known){const c=o||{total:0,amt:0,rech:0,receipts:0,rechN:0,consumers:0,ownMonth:0,older:0,unknown:0,rechOwn:0,rechOlder:0},split=c.rechOwn!==undefined;
+    h+='<div class="kpis">'+kpi("Realised",inr(c.total),c.consumers===undefined?"":num(c.consumers)+" consumers","a")+kpi("Paid by receipt",inr(c.amt),num(c.receipts)+" receipts")+kpi("Recovered by recharge",inr(c.rech),num(c.rechN)+" recharges")+"</div>";
+    if(split)h+=table(["Bill month","Receipt","Recharge","Total"],[{c:[ML(m),inr(c.ownMonth),inr(c.rechOwn),inr(c.ownMonth+c.rechOwn)]},{c:["Earlier months",inr(c.older),inr(c.rechOlder),inr(c.older+c.rechOlder)]}]
+      .concat(c.unknown?[{c:["Bill not found",inr(c.unknown),"—",inr(c.unknown)]}]:[]).concat([{cls:"tot",c:["Total",inr(c.amt),inr(c.rech),inr(c.total)]}]));
+    const cv=(x.coll||[]).find(k=>k.month===m),rv=(x.recharge||[]).find(k=>k.month===m),miss=[];if(!cv)miss.push("All Collection");if(!rv)miss.push("smart prepaid recharge");
+    if(miss.length)h+='<p class="note">No '+miss.join(" or ")+" report for "+ML(m)+" yet, so this figure is incomplete.</p>";
+    if(cv||rv)h+='<p class="small muted">'+[cv?"Receipts up to "+dmy(cv.to):"",rv?"recharges up to "+dmy(rv.to):""].filter(Boolean).join(" · ")+".</p>";
+    if(full&&c.rech)h+='<div class="bar"><button class="mini plain" data-dl="rechrec">Recharge recovery list (CSV)</button></div>';}
+  else h+='<p class="note">Upload the Penalty bills, All Collection and smart prepaid recharge reports to count what was realised in this month.</p>';
+  if(S&&!full){const B=beOf(x,m);h+='<p class="small"><b>As per ARMS MRR:</b> '+inr(S.amount)+" · "+num(S.n)+" consumers · "+num(S.units)+" units"+(B&&B.injection?" (+"+B.assessPts.toFixed(2)+" BE pts)":"")+". BE uses these units.</p>";}
+  return h+"</div>";}
 
 /* ---------- screens ---------- */
 function tab(){const h=(location.hash||"#home").slice(1);return TABS.some(t=>t[0]===h)?h:"home";}
 function showErr(t){const e=$("err");e.textContent=t;e.hidden=false;}
 function noData(t,go){return '<div class="card empty">'+t+(go!==false?'<br><br><button type="button" onclick="location.hash=\'#up\'">Upload ARMS reports</button>':"")+"</div>";}
-function render(){const x=load(),t=tab(),m=curMonth(x);
+function render(){const x=load(),t=tab(),m=curMonth(x,t);
   $("tabs").innerHTML=TABS.map(([k,l])=>'<a href="#'+k+'" class="'+(k===t?"on":"")+'">'+l+"</a>").join("");
-  const ms=monthsList(x),needM=["home","be","cons","assess","coll"].includes(t)&&ms.length;
+  const ms=tabMonths(x,t),needM=["home","be","cons","assess","coll"].includes(t)&&ms.length;
   $("msel").innerHTML=needM?'<select id="mpick" aria-label="Month">'+ms.map(k=>'<option value="'+k+'"'+(k===m?" selected":"")+">"+ML(k)+" bill</option>").join("")+"</select>":"";
   if($("mpick"))$("mpick").onchange=e=>{sel=e.target.value;render();};
   $("st").textContent=x.uploads.mrr?"Last MRR: "+x.uploads.mrr.note:"No reports yet";
@@ -272,7 +292,7 @@ function ircaBox(x,m){if(x.irca[m]){const typed=(x.settings.irca||{})[m],mu=x.ir
 
 function home(x,m){if(!m)return noData("Upload an MRR consumer-wise report to begin. Add the energy audit, MRR commercial, billing status and the rest as you have them.");
   const M=x.months[m]||{},S=M.mrr,B=beOf(x,m);let h="";
-  if(!S)return noData("No consumer-wise MRR for "+ML(m)+" yet.");
+  if(!S)return realisedCard(x,m)+noData("No consumer-wise MRR for "+ML(m)+" yet.");
   const e=x.ehd[m],irca=(x.settings.irca||{})[m];
   h+='<div class="card hero"><h2>Billing efficiency <small>'+ML(m)+" bill"+(e?" · "+ML(e.injMonth)+" injection":"")+"</small></h2>";
   if(B&&B.injection){h+='<div class="big">'+pct(B.be)+"<small>"+(B.ircaKnown?"with IRCA":"own billing only")+"</small></div>"+
@@ -295,10 +315,7 @@ function home(x,m){if(!m)return noData("Upload an MRR consumer-wise report to be
     kpi("Current demand",inr(S.money.totCur),"arrear "+inr(S.money.arrDem))+
     kpi("Collection",inr(S.money.grand),"subsidy "+inr(S.money.govSub)+" · tariff adj "+inr(S.money.tariff))+
     kpi("Conversion arrear",inr(S.money.remConv),"frozen "+inr(S.money.freeze))+"</div></div>";
-  h+='<div class="card"><h2>Assessment realised <small>'+ML(m)+"</small></h2><div class=\"kpis\">"+
-    kpi("Consumers paid",num(S.assess.n),Object.entries(S.assess.byType).map(([k,v])=>k+" "+v.n).join(" · "),"a")+
-    kpi("Units added to billing",num(S.assess.units),B&&B.injection?"+"+B.assessPts.toFixed(2)+" BE pts":"")+
-    kpi("Amount",inr(S.assess.amount),M.match&&M.match.penaltyBills?num(M.match.matched)+" matched to a bill":"")+"</div></div>";
+  h+=realisedCard(x,m);
   h+=statusCard(x);return h;}
 function kpi(l,v,s,cls){return '<div class="kpi '+(cls||"")+'"><div class="l">'+l+'</div><div class="v">'+v+'</div><div class="s">'+(s||"")+"</div></div>";}
 function statusCard(x){const K=[["mrr","MRR consumer-wise"],["mrrCom","MRR commercial"],["irca","IRCA MRR"],["ehd","Energy audit"],["bps","Billing Payment Status"],["penalty","Penalty bills"],["coll","All Collection"],["recharge","Prepaid recharges"],["mis","MIS daily collection"],["negbal","Negative balance"],["conv","Converted consumers"],["dtr","DTR list"],["ghost","Probable ghost list"],["register","BESD register import"]];
@@ -368,22 +385,22 @@ function dues(x){const S=x.bps;if(!S)return noData("Upload Billing Payment Statu
     '<p class="small muted">Postpaid meters: '+num(S.meter.smart)+" smart, "+num(S.meter.nonSmart)+" non-smart; "+num(S.meter.defective)+" defective, "+num(S.meter.inaccessible)+" inaccessible.</p></div>";
   return h;}
 
-function assess(x,m){let h="";const M=m&&x.months[m],P=x.penalty||[];
+function assess(x,m){let h=m?realisedCard(x,m,true):"";const M=m&&x.months[m],P=x.penalty||[];
   if(M&&M.mrr){const S=M.mrr,ma=M.match||{};
-    h+='<div class="card hero"><h2>Realised in '+ML(m)+' <small>from the MRR</small></h2><div class="kpis">'+kpi("Consumers",num(S.assess.n),"","a")+kpi("Units added",num(S.assess.units),"detected − recorded")+kpi("Amount",inr(S.assess.amount),"")+"</div>"+
+    h+='<div class="card"><h2>As per ARMS MRR <small>'+ML(m)+', the units BE counts</small></h2><div class="kpis">'+kpi("Consumers",num(S.assess.n),"","a")+kpi("Units added",num(S.assess.units),"detected − recorded")+kpi("Amount",inr(S.assess.amount),"")+"</div>"+
       table(["Consumer type","Consumers","Units","Amount"],Object.entries(S.assess.byType).map(([k,v])=>({c:[k,num(v.n),num(v.units),inr(v.amount)]})));
     if(ma.penaltyBills)h+='<p class="small">'+num(ma.matched)+" matched to a penalty bill ("+num(ma.units)+" units). "+(ma.noBill?num(ma.noBill)+" have no bill among the "+num(ma.penaltyBills)+" uploaded: upload the Penalty report of earlier months to trace them. ":"")+(ma.unmatched?num(ma.unmatched)+" don't match their bill's units.":"")+"</p>";
     else h+='<p class="note">Upload Penalty reports to trace each realised unit to its bill.</p>';
     if(S.assess.zeroUnit.length)h+='<p class="note">'+S.assess.zeroUnit.length+" consumer(s) paid "+inr(S.assess.zeroUnit.reduce((s,z)=>s+z.amount,0))+" of assessment with no units recorded: "+S.assess.zeroUnit.map(z=>z.no).join(", ")+".</p>";
-    h+='<div class="bar"><button class="mini plain" data-dl="assess">Realised list (CSV)</button></div></div>';}
+    h+='<div class="bar"><button class="mini plain" data-dl="assess">MRR assessment list (CSV)</button></div></div>';}
   if(!P.length)return h+noData("Upload Penalty (assessment) bill reports. Upload each month once, and the last month again when payments change.");
   h+='<div class="card"><h2>Penalty bills by month <small>by provisional bill date</small></h2>'+table(["Month","Bills","Theft","Non-exist.","Billed","Paid","Recharge recovered","Awaiting recharge","Unpaid","Realised"],
     P.map(p=>({c:[ML(p.month),num(p.bills),num(p.theft),num(p.nonExisting),inr(p.gross),inr(p.paid),inr(p.rech),inr(p.awaiting),inr(p.left),"<b>"+pct(p.realisedPct)+"</b>"]})))+
     '<p class="small muted">Realised = paid + what prepaid consumers have since recharged against an assessment adjusted to their balance. Compounding is part of the bill.</p>'+
     (x.rechKnown?"":'<p class="note">No recharge data yet, so adjusted amounts show as awaiting recharge. Import the BESD register or upload the smart prepaid recharge report.</p>')+
     '<div class="bar"><button class="mini plain" data-dl="penalty" data-a="open">Unpaid and part-paid (CSV)</button><button class="mini plain" data-dl="penalty" data-a="all">All bills (CSV)</button></div></div>';
-  const PC=x.penaltyCash||[];if(PC.length)h+='<div class="card"><h2>Assessment money received <small>by month received, any bill month</small></h2>'+table(["Month","Receipts","For that month's bills","For older bills","Bill not found","Recharge recovery","Total"],
-    PC.map(o=>({c:[ML(o.month),num(o.receipts),inr(o.ownMonth),inr(o.older),inr(o.unknown),inr(o.rech),"<b>"+inr(o.total)+"</b>"]})))+"</div>";
+  const PC=x.penaltyCash||[];if(PC.length)h+='<div class="card"><h2>Assessment realised by month <small>by date of payment or recharge, any bill month</small></h2>'+table(["Month","Receipts","For that month's bills","For older bills","Bill not found","Recharge: that month's bills","Recharge: older bills","Total"],
+    PC.map(o=>({c:[ML(o.month),num(o.receipts),inr(o.ownMonth),inr(o.older),inr(o.unknown),o.rechOwn===undefined?inr(o.rech):inr(o.rechOwn),o.rechOwn===undefined?"—":inr(o.rechOlder),"<b>"+inr(o.total)+"</b>"]})))+"</div>";
   const p=P[0];h+='<div class="card"><h2>'+ML(p.month)+' bills <small>'+num(p.consumers)+" consumers</small></h2>"+
     table(["State","Bills"],[{c:["Fully realised",num(p.paidBills)]},{c:["Adjusted to balance, awaiting recharge",num(p.adjBills)]},{c:["Part paid",num(p.partBills)]},{c:["Unpaid",num(p.unpaidBills)]}])+
     "<h3>By preparer</h3>"+table(["SAP ID","Bills","Billed","Realised"],Object.entries(p.byPreparer).sort((a,b)=>b[1].bills-a[1].bills).map(([k,v])=>({c:[esc(k),num(v.bills),inr(v.gross),inr(v.paid)]})))+"</div>";
@@ -460,7 +477,7 @@ function up(x){const s=settings(x);let h='<div class="card"><h2>BESD Online Fiel
 /* ---------- events ---------- */
 function wire(x,m){document.querySelectorAll("[data-irca]").forEach(i=>i.onchange=()=>{const y=load();y.settings.irca=y.settings.irca||{};const v=i.value.trim();if(v==="")delete y.settings.irca[i.dataset.irca];else y.settings.irca[i.dataset.irca]=+v;save(y);render();});
   document.querySelectorAll("[data-dl]").forEach(b=>b.onclick=async()=>{b.disabled=true;try{const k=b.dataset.dl,a=b.dataset.a;
-    if(k==="group")await DL.group(m,a);else if(k==="notBilled")await DL.notBilled(m);else if(k==="assess")await DL.assess(m);else if(k==="dues")await DL.dues(a);else if(k==="penalty")await DL.penalty(a);else if(k==="negbal")await DL.negbal(+a);}
+    if(k==="group")await DL.group(m,a);else if(k==="notBilled")await DL.notBilled(m);else if(k==="assess")await DL.assess(m);else if(k==="rechrec")await DL.rechrec(m);else if(k==="dues")await DL.dues(a);else if(k==="penalty")await DL.penalty(a);else if(k==="negbal")await DL.negbal(+a);}
     catch(e){showErr(e.message);}finally{b.disabled=false;}});
   if($("pick")){const f=$("file"),d=$("drop");$("pick").onclick=()=>f.click();f.onchange=()=>{if(f.files.length)handleFiles([...f.files]);};
     d.ondragover=e=>{e.preventDefault();d.classList.add("over");};d.ondragleave=()=>d.classList.remove("over");d.ondrop=e=>{e.preventDefault();d.classList.remove("over");handleFiles([...e.dataTransfer.files]);};
@@ -471,8 +488,16 @@ function wire(x,m){document.querySelectorAll("[data-irca]").forEach(i=>i.onchang
     y.settings.prob=[...new Set($("gList").value.split(/[\s,;]+/).map(v=>U.cno(v)).filter(v=>/^\d{3}[0-9A-Z]{5,}$/.test(v)))];save(y);$("st").textContent="Recounting…";await recomputeLocal();render();};
   if($("wipe"))$("wipe").onclick=async()=>{if(!confirm("Remove the consumer-level rows on this phone? Totals stay. You can upload the reports again any time."))return;await iclear();saveLocal({});render();};}
 
+/* totals saved before 22 Dec 2026 have no bill-month split of the recharge recovery: add it from this phone's rows,
+   but only when these rows give the same monthly totals (the other phone may hold more reports) */
+async function upgradeCash(){const x=load(),old=x.penaltyCash||[];if(!old.length||old.every(o=>o.rechOwn!==undefined))return;
+  const v=async k=>Object.values((await iget(k))||{}),bills=await v("penalty");if(!bills.length)return;
+  const now=A.penaltyCash(bills,await v("coll"),await v("recharge"));
+  if(now.length!==old.length||now.some((o,i)=>o.month!==old[i].month||Math.abs(o.total-old[i].total)>1))return;
+  const y=load();y.penaltyCash=now;save(y);render();}
 window.addEventListener("hashchange",render);
 window.addEventListener("kvsync",e=>{if((e.detail||[]).includes(KEY))render();});
 render();
+upgradeCash().catch(e=>console.error(e));
 </script>
 </body></html>

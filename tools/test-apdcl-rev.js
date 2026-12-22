@@ -93,6 +93,15 @@ const RC=A.parseRecharge(rcS,d.h),RM=A.rechargeMonths(RC);ok(RM[0].n===3&&RM[0].
 const nov2=A.penaltyMonths(P,RC).find(x=>x.month==='2026-11');ok(nov2.rech===5000&&nov2.realised===5000&&nov2.awaiting===2547,'recharge after the bill recovers ₹5,000 of the adjusted ₹7,547; the earlier ₹200 does not');
 const PC=A.penaltyCash(P,[{no:'045000000012',bill:'3005649',date:'2026-11-05',amt:3000,type:'ASSESSMENT BILL'}],RC),pcN=PC.find(x=>x.month==='2026-11');
 ok(pcN.older===3000&&pcN.rech===5000&&pcN.total===8000,'cash basis: Nov receipt for an older bill + recharge recovery');
+/* bill in November, recharged in December: realised in December, against an older bill */
+const Lb=(bill,date,adj)=>({bill,no:'045000000021',name:'N',date,pGross:adj,pPaid:0,fPaid:0,fDate:'',fGross:0,adj,compound:0,det:1,rec:0,kind:'theft',by:'x'}),Lr=(receipt,date,amt)=>({receipt,no:'045000000021',date,amt});
+const LB=[Lb('B2','2026-12-10',2000),Lb('B1','2026-11-10',5000)],LR=[Lr('1','2026-11-05',900),Lr('2','2026-11-20',1000),Lr('3','2026-12-05',3000),Lr('4','2026-12-15',2500),Lr('5','2027-01-03',9000)];
+const LC=A.penaltyCash(LB,[],LR),lm=m=>LC.find(x=>x.month===m);
+ok(lm('2026-11').rechOwn===1000&&lm('2026-11').total===1000,'November counts only what was recharged in November after the bill');
+ok(lm('2026-12').rechOlder===4000&&lm('2026-12').rechOwn===1500&&lm('2026-12').total===5500&&lm('2026-12').rechN===2&&lm('2026-12').consumers===1,'December recharge on the November bill is realised in December (older bill first)');
+ok(lm('2027-01').total===500,'recovery stops at the adjusted amount');
+ok(LC.reduce((s,o)=>s+o.total,0)===A.penaltyMonths(LB,LR).reduce((s,o)=>s+o.realised,0),'realised by recharge month and by bill month add up to the same money');
+const LL=A.rechargeLedger(LB,LR);ok(LL.length===5&&LL[2].receipt==='4'&&LL[2].bill==='B1'&&LL[2].left===0&&LL[3].bill==='B2'&&LL[3].left===500,'one recharge can close an old bill and start the next');
 const MA=A.matchAssessment(mrr,P);ok(MA.matched===1&&MA.units===600,'MRR assessment units = detected − recorded on the bill');
 
 /* ---- billing status dues ---- */

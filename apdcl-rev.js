@@ -234,10 +234,14 @@ function parsePenalty(sheet,h){var g=getter(h),out=[];
 /* Prepaid consumers' assessment is "adjusted to balance": it is realised only as they recharge afterwards (the SDE's rule,
    as in the BESD register). Recharges are applied oldest first to that consumer's adjusted bills made on or before the recharge.
    Returns {billNo: amount recovered through recharges}. */
-function rechargeRecovery(bills,recharges){var by={},out={};bills.forEach(function(b){if(b.adj>0)(by[b.no]||(by[b.no]=[])).push(b);});
-  Object.keys(by).forEach(function(k){by[k].sort(function(a,b){return a.date<b.date?-1:1;});});
-  (recharges||[]).slice().sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;}).forEach(function(r){var list=by[r.no];if(!list)return;var amt=r.amt;
-    for(var i=0;i<list.length&&amt>0;i++){var b=list[i];if(b.date>r.date)continue;var left=b.adj-(out[b.bill]||0);if(left<=0)continue;var take=Math.min(left,amt);out[b.bill]=r2((out[b.bill]||0)+take);amt-=take;}});
+function rechargeRecovery(bills,recharges){var out={};rechargeLedger(bills,recharges).forEach(function(e){out[e.bill]=r2((out[e.bill]||0)+e.amt);});return out;}
+/* the same recovery entry by entry: which recharge recovered how much of which bill, and what was then left of the adjusted amount */
+function rechargeLedger(bills,recharges){var by={},used={},out=[];bills.forEach(function(b){if(b.adj>0)(by[b.no]||(by[b.no]=[])).push(b);});
+  Object.keys(by).forEach(function(k){by[k].sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});});
+  (recharges||[]).slice().sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;}).forEach(function(r){var list=by[r.no];if(!list||!r.date)return;var amt=r.amt;
+    for(var i=0;i<list.length&&amt>0;i++){var b=list[i];if(b.date>r.date)continue;var left=r2(b.adj-(used[b.bill]||0));if(left<=0)continue;var take=Math.min(left,amt);
+      used[b.bill]=r2((used[b.bill]||0)+take);amt=r2(amt-take);
+      out.push({bill:b.bill,no:b.no,name:b.name,billDate:b.date,adj:b.adj,date:r.date,receipt:r.receipt||"",recharge:r.amt,amt:r2(take),left:r2(b.adj-used[b.bill])});}});
   return out;}
 function billFigures(b,rech){var gross=b.fDate?b.fGross:b.pGross,paid=b.fPaid+b.pPaid,rc=Math.min(b.adj,(rech&&rech[b.bill])||0),realised=r2(paid+rc),
     awaiting=r2(Math.max(0,b.adj-rc)),left=r2(Math.max(0,gross-paid-b.adj));
@@ -250,16 +254,17 @@ function penaltyMonths(bills,recharges){var rech=rechargeRecovery(bills,recharge
     x[f.state==="paid"?"paidBills":f.state==="part"?"partBills":f.state==="adjusted"?"adjBills":"unpaidBills"]++;
     var p=x.byPreparer[b.by||"—"]||(x.byPreparer[b.by||"—"]={bills:0,gross:0,paid:0});p.bills++;p.gross+=f.gross;p.paid+=f.realised;});
   return Object.keys(M).sort().reverse().map(function(k){var x=M[k];x.consumers=Object.keys(x.consumers).length;x.realisedPct=x.gross?r2(x.realised/x.gross*100):0;return round(x);});}
-/* cash basis: assessment money received in each month, whatever month the bill was made in
-   (assessment receipts in All Collection + recharges that recovered an adjusted bill) */
+/* cash basis: assessment money realised in each month, whatever month the bill was made in (the SDE's rule, 22 Dec 2026):
+   assessment receipts in All Collection + recharges that recovered an adjusted bill, both in the month the money came.
+   ownMonth/older/unknown split the receipts by bill month, rechOwn/rechOlder split the recharge recovery. */
 function penaltyCash(bills,receipts,recharges){var byBill={},byCons={},M={};bills.forEach(function(b){byBill[b.bill]=b;(byCons[b.no]||(byCons[b.no]=[])).push(b);});
-  var get=function(m){return M[m]||(M[m]={month:m,receipts:0,amt:0,ownMonth:0,older:0,unknown:0,rechN:0,rech:0});};
-  (receipts||[]).forEach(function(r){if(!/ASSESS|PENALTY/i.test(r.type))return;var m=ym(r.date);if(!m)return;var o=get(m);o.receipts++;o.amt+=r.amt;
+  Object.keys(byCons).forEach(function(k){byCons[k].sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});});
+  var get=function(m){return M[m]||(M[m]={month:m,receipts:0,amt:0,ownMonth:0,older:0,unknown:0,rechN:0,rech:0,rechOwn:0,rechOlder:0,cons:{}});};
+  (receipts||[]).forEach(function(r){if(!/ASSESS|PENALTY/i.test(r.type))return;var m=ym(r.date);if(!m)return;var o=get(m);o.receipts++;o.amt+=r.amt;o.cons[r.no]=1;
     var b=byBill[r.bill]||(byCons[r.no]||[]).filter(function(x){return x.date<=r.date;}).pop();if(!b)o.unknown+=r.amt;else if(ym(b.date)<m)o.older+=r.amt;else o.ownMonth+=r.amt;});
-  var used={};(recharges||[]).slice().sort(function(a,b){return a.date<b.date?-1:1;}).forEach(function(r){var list=(byCons[r.no]||[]).filter(function(b){return b.adj>0&&b.date<=r.date;});if(!list.length)return;var amt=r.amt,took=0;
-    list.forEach(function(b){if(amt<=0)return;var left=b.adj-(used[b.bill]||0);if(left<=0)return;var t=Math.min(left,amt);used[b.bill]=(used[b.bill]||0)+t;amt-=t;took+=t;});
-    if(took>0){var o=get(ym(r.date));o.rechN++;o.rech+=took;}});
-  return Object.keys(M).sort().reverse().map(function(k){var o=M[k];o.total=o.amt+o.rech;return round(o);});}
+  var seen={};rechargeLedger(bills,recharges).forEach(function(e){var m=ym(e.date),o=get(m),k=e.receipt?e.receipt+"|"+e.no:e.no+"|"+e.date+"|"+e.recharge;
+    if(!seen[k]){seen[k]=1;o.rechN++;}o.rech+=e.amt;o.cons[e.no]=1;if(ym(e.billDate)<m)o.rechOlder+=e.amt;else o.rechOwn+=e.amt;});
+  return Object.keys(M).sort().reverse().map(function(k){var o=M[k];o.consumers=Object.keys(o.cons).length;delete o.cons;o.total=o.amt+o.rech;return round(o);});}
 /* which assessment units in the MRR come from which bill: units = detected − recorded on a bill of that consumer */
 function matchAssessment(mrr,bills){var by={};bills.forEach(function(b){(by[b.no]||(by[b.no]=[])).push(b);});var out={matched:0,unmatched:[],noBill:[],units:0};
   mrr.consumers.forEach(function(c){if(!c.au)return;var list=by[c.no];if(!list){out.noBill.push({no:c.no,type:c.type,units:c.au,amount:c.assPay});return;}
@@ -388,7 +393,7 @@ function be(sum,ehd,ircaMU,feederNames,ircaFile){var own=sum.units.total,ass=sum
 
 var API={DEF_SETTINGS:DEF_SETTINGS,GROUPS:GROUPS,KINDS:KINDS,detect:detect,header:header,
   parseMrr:parseMrr,summariseMrr:summariseMrr,parseCom:parseCom,checkCom:checkCom,parseEhd:parseEhd,
-  parseBps:parseBps,summariseBps:summariseBps,parsePenalty:parsePenalty,penaltyMonths:penaltyMonths,penaltyCash:penaltyCash,rechargeRecovery:rechargeRecovery,billFigures:billFigures,parseRecharge:parseRecharge,rechargeMonths:rechargeMonths,rowsAsObjects:rowsAsObjects,summariseField:summariseField,matchAssessment:matchAssessment,
+  parseBps:parseBps,summariseBps:summariseBps,parsePenalty:parsePenalty,penaltyMonths:penaltyMonths,penaltyCash:penaltyCash,rechargeRecovery:rechargeRecovery,rechargeLedger:rechargeLedger,billFigures:billFigures,parseRecharge:parseRecharge,rechargeMonths:rechargeMonths,rowsAsObjects:rowsAsObjects,summariseField:summariseField,matchAssessment:matchAssessment,
   parseColl:parseColl,collMonths:collMonths,parseMis:parseMis,parseNegbal:parseNegbal,summariseNegbal:summariseNegbal,parseConv:parseConv,summariseConv:summariseConv,
   parseDtr:parseDtr,parseIrca:parseIrca,summariseIrca:summariseIrca,feederNoByName:feederNoByName,summariseDtr:summariseDtr,parseGhost:parseGhost,be:be,group:group,
   util:{n:n,s:s,day:day,cno:cno,addMonth:addMonth,monthLabel:monthLabel,monthOf:monthOf,r2:r2}};
