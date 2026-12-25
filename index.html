@@ -56,7 +56,8 @@ a.app span{font:550 12.5px/1.25 system-ui,-apple-system,"Segoe UI",sans-serif;te
 .tvnotes textarea{min-height:0}
 .tvpanel .travelPlaybackRow{flex-wrap:wrap;gap:6px}
 .tvpanel #travelCameraFollow,.tvpanel #travelCameraOverview{font-size:12.5px;padding:8px 10px}
-.tvpop:has(#travelNoteSave:disabled) textarea,.tvpop:has(#travelNoteSave:disabled) .row,.tvpop:has(#travelNoteSave:disabled) .tvphotoedit{display:none}
+.tvpop:has(#travelNoteSave:disabled) textarea,.tvpop:has(#travelNoteSave:disabled) .row,.tvpop:has(#travelNoteSave:disabled) .tvphotoedit,.tvpop:has(#travelNoteSave:disabled) .tvgmap{display:none}
+.tvpop .tvgmap{color:var(--tr-acc);font:600 13px/1.3 system-ui,sans-serif;padding:4px 0}.tvearth{align-self:stretch}
 .tvphotoedit{display:flex;flex-direction:column;gap:6px}
 .tvpop{display:flex;flex-direction:column;gap:8px}
 .gm-style .tvpop{width:min(280px,70vw);padding:2px 2px 4px;font-size:14px}
@@ -193,6 +194,8 @@ a.app.folder i{background:linear-gradient(150deg,#6d6af0 0%,#4f46e5 48%,#3c32c4 
 <details class="tvlive tvdrive" id="travelDriveBox"><summary><span class="ldot"></span><span>Google Drive</span><small id="travelDriveState">…</small></summary><div id="travelDriveBody"></div></details>
 <div class="travelStats tvstats"><div class="travelStat"><b id="travelDistance">0 km</b><span>distance</span></div><div class="travelStat"><b id="travelDuration">—</b><span>span</span></div><div class="travelStat"><b id="travelPointCount">0</b><span>points</span></div><div class="travelStat"><b id="travelSegments">0</b><span>segments</span></div></div>
 <div id="travelMap" class="travelMap"></div>
+<button id="travelEarth" type="button" class="secondary tvearth">🌍 Open this day in Google Earth</button>
+<p class="tvstatus" id="travelEarthNote" hidden></p>
 <div class="travelPlayback">
 <div class="travelPlaybackRow"><button id="travelPlay" disabled>▶ Play</button><button id="travelReset" class="secondary" disabled>↺</button><select id="travelPlaybackSpeed" title="Playback speed"><option value="1">1×</option><option value="5">5×</option><option value="20" selected>20×</option><option value="60">60×</option><option value="120">120×</option></select><button id="travelCameraFollow" class="secondary" type="button">🎥 Follow camera: On</button><button id="travelCameraOverview" class="secondary" type="button">🌐 Overview</button></div>
 <input id="travelPlaybackSeek" type="range" min="0" max="0" value="0" disabled>
@@ -201,6 +204,7 @@ a.app.folder i{background:linear-gradient(150deg,#6d6af0 0%,#4f46e5 48%,#3c32c4 
 <div class="travelNoteEditor tvnotes"><b>📍 Memories</b>
 <div id="travelNoteHint" class="muted">Tap the map where you want to write — a box opens right there.</div>
 <div id="travelNotePop" class="tvpop"><div id="travelNoteLocation" class="muted">Tap the map to pin one.</div>
+<a id="travelNoteGmap" class="tvgmap" target="_blank" rel="noopener">View this spot in Google Maps ↗</a>
 <textarea id="travelNoteText" rows="3" placeholder="What do you remember about this place?"></textarea>
 <div class="tvphotoedit"><div id="travelNotePhotoBox"></div><label class="tvadd tvaddph">📷 Add photos<input id="travelPhotoFile" type="file" accept="image/*" multiple></label></div>
 <div class="row"><button id="travelNoteSave" type="button" disabled>Save</button><button id="travelNoteCancel" type="button" class="secondary">Cancel</button></div></div>
@@ -1070,6 +1074,7 @@ function travelChooseNotePoint(p,id){
   travelShowNoteDraftMarker(travelNotePoint);
   travelNoteEditing=id||null;
   $('travelNoteLocation').textContent='📍 '+travelNotePoint.lat.toFixed(6)+', '+travelNotePoint.lng.toFixed(6)+' · '+$('travelDate').value;
+  $('travelNoteGmap').href=travelMapsUrl(travelNotePoint);
   $('travelNoteText').value=id&&db.travelNotes[id]?db.travelNotes[id].text:'';
   $('travelNoteSave').disabled=false;$('travelNoteSave').textContent=id?'Update memory':'Save memory';
   travelOpenNotePop();
@@ -1108,6 +1113,28 @@ function travelRenderNotes(){
 function travelFormatClock(v){if(!v)return 'Unknown time';var d=new Date(v);return isNaN(d.getTime())?'Unknown time':d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}
 function travelMapsUrl(p){return p?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.lat+','+p.lng):'#'}
 function travelPlaceText(e){return e.address||e.label||(e.end?e.end.lat.toFixed(5)+', '+e.end.lng.toFixed(5):e.start?e.start.lat.toFixed(5)+', '+e.start.lng.toFixed(5):'Unknown place')}
+/* the selected day as a KML file (route, start, end, memories) for the free Google Earth app */
+function travelKml(){
+  var d=$('travelDate').value,segs=travelSelectedSegments().filter(function(s){return s.length>1}),notes=travelNotesForDate();
+  if(!segs.length&&!notes.length)return '';
+  function x(v){return esc(String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,''))}
+  function c(p){return Number(p.lng).toFixed(6)+','+Number(p.lat).toFixed(6)+',0'}
+  function pin(name,desc,p,st){return '<Placemark><name>'+x(name)+'</name>'+(desc?'<description>'+x(desc)+'</description>':'')+'<styleUrl>#'+st+'</styleUrl><Point><coordinates>'+c(p)+'</coordinates></Point></Placemark>\n'}
+  function style(id,col){return '<Style id="'+id+'"><IconStyle><color>'+col+'</color><scale>1.1</scale><Icon><href>https://maps.google.com/mapfiles/kml/paddle/wht-blank.png</href></Icon></IconStyle></Style>\n'}
+  var out='<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Travel '+x(d)+'</name>\n<Style id="route"><LineStyle><color>ff00d5ff</color><width>5</width></LineStyle></Style>\n'+style('start','ff4aa316')+style('end','ff2626dc')+style('memory','ffed3a7c');
+  segs.forEach(function(s,i){out+='<Placemark><name>Route'+(segs.length>1?' '+(i+1):'')+'</name><description>'+x(travelFormatClock(s[0].time)+' – '+travelFormatClock(s[s.length-1].time))+'</description><styleUrl>#route</styleUrl><LineString><tessellate>1</tessellate><coordinates>'+s.map(c).join(' ')+'</coordinates></LineString></Placemark>\n'});
+  if(segs.length){var a=segs[0][0],z=segs[segs.length-1];z=z[z.length-1];out+=pin('Start · '+travelFormatClock(a.time),'',a,'start')+pin('End · '+travelFormatClock(z.time),'',z,'end')}
+  notes.forEach(function(n){var t=n.text||'Photo memory';out+=pin(t.length>40?t.slice(0,40)+'…':t,t.length>40?t:'',n,'memory')});
+  return out+'</Document></kml>\n'
+}
+$('travelDate').addEventListener('change',function(){$('travelEarthNote').hidden=true});
+$('travelEarth').addEventListener('click',function(){
+  var note=$('travelEarthNote'),kml=travelKml();note.hidden=false;
+  if(!kml){note.textContent='There is no route or memory on this date yet.';return}
+  var name='travel-'+$('travelDate').value+'.kml',a=document.createElement('a'),u=URL.createObjectURL(new Blob([kml],{type:'application/vnd.google-earth.kml+xml'}));
+  a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},60000);
+  note.textContent='Saved '+name+'. Tap it in the download message (or in Files › Downloads) and choose Google Earth.'
+});
 async function travelGeocodePoint(p){if(!p)return '';var k=p.lat.toFixed(6)+','+p.lng.toFixed(6);if(travelAddressCache[k])return travelAddressCache[k];if(!travelGeocoder)travelGeocoder=new TMap.Geocoder();var res=await travelGeocoder.geocode({location:{lat:p.lat,lng:p.lng}});var address=res&&res.results&&res.results[0]?res.results[0].formatted_address:'';travelAddressCache[k]=address||'';return address||''}
 async function travelIdentifyPlaces(){
   var items=travelSelectedJourney();if(!items.length){$('travelStatus').textContent='No journey events for this date.';return}
