@@ -203,7 +203,7 @@ async function start(dates,weekStart){
 
 /* ---------- map ---------- */
 function buildMap(){
-  var g=google.maps,d0=S.days[0];
+  var g=TMap,d0=S.days[0];
   S.map=new g.Map($('tcMap'),{center:d0.ll[0],zoom:d0.zoom,styles:MAPSTYLE,disableDefaultUI:true,gestureHandling:'none',keyboardShortcuts:false,clickableIcons:false,backgroundColor:'#1b1f2a'});
   S.ghost=[];S.days.forEach(function(d){S.ghost.push(new g.Polyline({map:S.map,path:d.ll,strokeColor:'#ffffff',strokeOpacity:.14,strokeWeight:3,clickable:false,zIndex:1}))});
   S.glow=new g.Polyline({map:S.map,path:[],strokeColor:'#fff',strokeOpacity:.22,strokeWeight:11,clickable:false,zIndex:2});
@@ -286,7 +286,7 @@ function dayTitle(i){
   progress();chip();
   after(S.single?500:2600,function(){
     hideCard();
-    var g=google.maps;
+    var g=TMap;
     d.stops.forEach(function(s){S.pins.push(new g.Marker({map:S.map,position:{lat:s.note.lat,lng:s.note.lng},clickable:false,zIndex:5,icon:{path:g.SymbolPath.CIRCLE,scale:7,fillColor:'#c084fc',fillOpacity:1,strokeColor:'#fff',strokeWeight:2}}))});
     S.dot.setIcon(Object.assign({},S.dot.getIcon(),{fillColor:'#fff'}));S.dot.setPosition(d.ll[0]);S.dot.setMap(S.map);
     S.pathIdx=0;S.line.setPath([d.ll[0]]);S.glow.setPath([d.ll[0]]);
@@ -342,14 +342,14 @@ function waitPlay(fn){if(!S)return;if(S.playing)fn();else S.phTimer=setTimeout(f
 function memHide(){var m=$('tcMem');if(m)m.classList.remove('on');if(S)clearTimeout(S.phTimer)}
 function endDay(){
   var d=S.days[S.di];S.phase='dayend';
-  S.done.push(new google.maps.Polyline({map:S.map,path:d.ll,strokeColor:d.color,strokeOpacity:.85,strokeWeight:3,clickable:false,zIndex:2}));
+  S.done.push(new TMap.Polyline({map:S.map,path:d.ll,strokeColor:d.color,strokeOpacity:.85,strokeWeight:3,clickable:false,zIndex:2}));
   progress();
   after(1500,function(){if(S.di+1<S.days.length)dayTitle(S.di+1);else outro()})
 }
 function outro(){
   S.phase='outro';memHide();clearPins();S.dot.setMap(null);S.line.setPath([]);S.glow.setPath([]);$('tcChip').hidden=true;progress();
   S.done.forEach(function(p){p.setMap(null)});S.done=[];
-  var g=google.maps,b=new g.LatLngBounds();
+  var g=TMap,b=new g.LatLngBounds();
   S.days.forEach(function(d){S.done.push(new g.Polyline({map:S.map,path:d.ll,strokeColor:d.color,strokeOpacity:.95,strokeWeight:3.5,clickable:false,zIndex:2}));d.ll.forEach(function(p){b.extend(p)})});
   S.map.fitBounds(b,{top:60,left:30,right:30,bottom:Math.round(window.innerHeight*.45)});
   var longest=S.days.slice().sort(function(a,b){return b.km-a.km})[0],allPh=[];
@@ -383,7 +383,7 @@ function prev(){
   if((S.phase==='move'||S.phase==='memory')&&S.d>S.days[i].total*0.1){}else i=Math.max(0,i-1);
   /* rebuild the coloured routes of the days before this one */
   S.done.forEach(function(p){p.setMap(null)});S.done=[];
-  for(var j=0;j<i;j++)S.done.push(new google.maps.Polyline({map:S.map,path:S.days[j].ll,strokeColor:S.days[j].color,strokeOpacity:.85,strokeWeight:3,clickable:false,zIndex:2}));
+  for(var j=0;j<i;j++)S.done.push(new TMap.Polyline({map:S.map,path:S.days[j].ll,strokeColor:S.days[j].color,strokeOpacity:.85,strokeWeight:3,clickable:false,zIndex:2}));
   $('tcOutro').classList.add('hide');S.focus=null;memHide();
   if(!S.playing){S.playing=true;$('tcine').classList.remove('isPaused');$('tcPlay').textContent='❚❚';S.last=0;loop()}
   dayTitle(i)
@@ -394,5 +394,7 @@ function close(){
   try{if(document.fullscreenElement)document.exitFullscreen()}catch(_){}
   var el=$('tcine');if(el)el.remove()
 }
+/* Google refused its key while a film was on: go back to the picker, which now uses the backup map */
+window.addEventListener('travelmapchange',function(){if(!S||!S.map)return;if(S.single)open(S.dayDate,'day');else open(S.week.start)});
 window.TravelCinema={open:open,close:close,_buildDay:buildDay,_simplify:simplify};
 })();
