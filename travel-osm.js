@@ -1,8 +1,8 @@
-/* Pranju OS — Travel Studio backup map (25 Dec 2026)
-   When Google Maps refuses the saved key (billing, quota, restriction) or cannot be reached, Travel Studio and its Cinema
-   draw on OpenStreetMap instead. This file gives Leaflet the small part of the Google Maps interface those two use, so
-   their code runs unchanged on either map: window.TMap is google.maps normally, or the object returned here.
-   Needs no key. Only map tiles are requested; no route or memory is sent anywhere. */
+/* Pranju OS — Travel Studio map (25 Dec 2026)
+   Free, no key: Esri satellite pictures with place and road names on top, or the OpenStreetMap street map.
+   Travel Studio and its Cinema were written for Google Maps; this file gives Leaflet the small part of that interface
+   they use, so their code runs unchanged: window.TMap is the object returned here.
+   Only map pictures are requested; no route or memory is sent anywhere. */
 (function(){'use strict';
 var CDN='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/',loading=null;
 function load(){
@@ -10,7 +10,7 @@ function load(){
   loading=new Promise(function(res,rej){
     if(!document.getElementById('osmCss')){
       var c=document.createElement('link');c.id='osmCss';c.rel='stylesheet';c.href=CDN+'leaflet.min.css';document.head.appendChild(c);
-      var st=document.createElement('style');st.textContent='.leaflet-container{isolation:isolate;font:inherit}.osmPin{background:none;border:0}.osmDark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.75) contrast(.9) saturate(.5)}.osmDark.leaflet-container{background:#1b1f2a}.osmDark .leaflet-control-attribution{background:#11141b99;color:#8a93a6}.osmDark .leaflet-control-attribution a{color:inherit}.leaflet-popup-content{margin:14px}.osmFs{width:34px;height:34px;padding:0!important;border:2px solid #0003!important;border-radius:4px!important;background:#fff!important;color:#222!important;font:18px/1 system-ui!important;cursor:pointer}';
+      var st=document.createElement('style');st.textContent='.leaflet-container{isolation:isolate;font:inherit}.osmPin{background:none;border:0}.osmDark .leaflet-tile-pane{filter:brightness(.72) saturate(.85)}.leaflet-container .leaflet-control-attribution{font-size:9px;line-height:1.3}.satTile{overflow:hidden}.satTile img{position:absolute;max-width:none!important}.osmDark.leaflet-container{background:#1b1f2a}.osmDark .leaflet-control-attribution{background:#11141b99;color:#8a93a6}.osmDark .leaflet-control-attribution a{color:inherit}.leaflet-popup-content{margin:14px}.osmFs{width:34px;height:34px;padding:0!important;border:2px solid #0003!important;border-radius:4px!important;background:#fff!important;color:#222!important;font:18px/1 system-ui!important;cursor:pointer}';
       document.head.appendChild(st)
     }
     if(window.L&&L.map){res();return}
@@ -22,15 +22,33 @@ function load(){
 }
 function ll(p){return [p.lat,p.lng]}
 
+/* Satellite pictures stop at a different zoom from place to place. Where the exact one is missing, enlarge the
+   nearest coarser one instead of showing "Map data not yet available". */
+function satellite(){
+  var Sat=L.GridLayer.extend({createTile:function(c,done){
+    var d=L.DomUtil.create('div','satTile'),im=new Image(),up=0;im.alt='';
+    im.onload=function(){done(null,d)};
+    im.onerror=function(){if(up<5&&c.z-up>1){up++;put()}else done(new Error('no picture'),d)};
+    function put(){var k=1<<up,x=c.x>>up,y=c.y>>up;im.style.cssText='width:'+256*k+'px;height:'+256*k+'px;left:'+(-(c.x-x*k)*256)+'px;top:'+(-(c.y-y*k)*256)+'px';
+      im.src='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/'+(c.z-up)+'/'+y+'/'+x+'?blankTile=false'}
+    d.appendChild(im);put();return d}});
+  function names(n,z){return L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/'+n+'/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,zIndex:z})}
+  return L.layerGroup([new Sat({maxZoom:20,maxNativeZoom:19,keepBuffer:4,attribution:'© Esri, Maxar, Earthstar Geographics'}),
+    names('World_Transportation',4),names('World_Boundaries_and_Places',5)])
+}
+var PREF='travelMapView';
 function OMap(el,o){
   var self=this,dark=!!o.styles,fixed=o.gestureHandling==='none';this.fixed=fixed;
   var m=this.m=L.map(el,{zoomControl:false,attributionControl:true,maxZoom:20,zoomSnap:1,dragging:!fixed,touchZoom:!fixed,scrollWheelZoom:!fixed,doubleClickZoom:!fixed,boxZoom:!fixed,keyboard:!fixed,tapHold:false});
   m.attributionControl.setPrefix(false);
   if(dark)el.classList.add('osmDark');
-  var street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,keepBuffer:4,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(m);
+  var sat=satellite(),view='';try{view=localStorage.getItem(PREF)||''}catch(e){}
+  var street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,keepBuffer:4,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'});
+  (view==='street'&&!dark?street:sat).addTo(m);
   m.setView(ll(o.center),o.zoom,{animate:false});
   if(!o.disableDefaultUI){
-    if(o.mapTypeControl)L.control.layers({'Map':street,'Satellite':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'© Esri'})},null,{position:'topleft'}).addTo(m);
+    if(o.mapTypeControl){L.control.layers({'Satellite':sat,'Street map':street},null,{position:'topleft'}).addTo(m);
+      m.on('baselayerchange',function(e){try{localStorage.setItem(PREF,e.layer===street?'street':'satellite')}catch(_){}})}
     L.control.zoom({position:'bottomright'}).addTo(m);
     if(o.fullscreenControl&&el.requestFullscreen){
       var F=L.control({position:'bottomleft'});
@@ -72,12 +90,14 @@ Bounds.prototype={extend:function(p){if(this.b)this.b.extend(ll(p));else this.b=
 function Path(line,a){this.line=line;this.a=(a||[]).slice()}
 Path.prototype={getLength:function(){return this.a.length},getAt:function(i){return this.a[i]},setAt:function(i,p){this.a[i]=p;this.line.dirty()},push:function(p){this.a.push(p);this.line.dirty();return this.a.length}};
 
-function Line(o){this.o=Object.assign({},o);this.p=new Path(this,o.path);this.l=null;this.map=null;this.raf=0;if(o.map)this.setMap(o.map)}
+function Line(o){this.o=Object.assign({},o);this.p=new Path(this,o.path);this.l=null;this.edge=null;this.map=null;this.raf=0;if(o.map)this.setMap(o.map)}
 Line.prototype={
-  style:function(){var o=this.o;return {color:o.strokeColor,opacity:o.strokeOpacity,weight:o.strokeWeight,dashArray:o.icons?'2 7':null,interactive:false,lineCap:'round',lineJoin:'round'}},
+  style:function(){var o=this.o;return {color:o.strokeColor,opacity:o.strokeOpacity,weight:this.map&&!this.map.fixed?o.strokeWeight+1:o.strokeWeight,dashArray:o.icons?'2 7':null,interactive:false,lineCap:'round',lineJoin:'round'}},
   dirty:function(){var s=this;if(s.raf||!s.l)return;s.raf=requestAnimationFrame(function(){s.raf=0;if(s.l)s.l.setLatLngs(s.p.a.map(ll))})},
   setMap:function(map){
-    if(this.l){this.l.remove();this.l=null}this.map=map;if(!map)return;
+    if(this.edge){this.edge.remove();this.edge=null}if(this.l){this.l.remove();this.l=null}this.map=map;if(!map)return;
+    if(!map.fixed&&!this.o.icons){if(!map.m.getPane('osmedge'))map.m.createPane('osmedge').style.zIndex=399;
+      this.edge=L.polyline(this.p.a.map(ll),{pane:'osmedge',color:'#fff',opacity:.9,weight:this.o.strokeWeight+4,interactive:false}).addTo(map.m)}
     var st=this.style(),z=this.o.zIndex;
     if(z!=null){st.pane='osmz'+z;if(!map.m.getPane(st.pane)){var pn=map.m.createPane(st.pane);pn.style.zIndex=400+z;pn.style.pointerEvents='none'}}
     this.l=L.polyline(this.p.a.map(ll),st).addTo(map.m)

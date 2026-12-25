@@ -37,7 +37,6 @@ a.app span{font:550 12.5px/1.25 system-ui,-apple-system,"Segoe UI",sans-serif;te
 .tvadd{flex:none;display:inline-flex;align-items:center;justify-content:center;padding:0 16px;border-radius:10px;background:var(--tr-acc);color:#fff;font:650 14px system-ui,sans-serif;cursor:pointer;position:relative;overflow:hidden}
 .tvadd input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .tvstatus{margin:-4px 0 0;font-size:12.5px;color:var(--tr-muted)}.tvstatus span:empty{display:none}
-.tvkey summary{cursor:pointer;font-size:12.5px;color:var(--tr-muted)}.tvkey input{margin-top:6px}
 .tvlive{border:1px solid var(--tr-line,#e5e7eb);border-radius:12px;padding:10px 12px;background:var(--tr-soft)}
 .tvlive summary{cursor:pointer;font:650 13.5px system-ui,sans-serif;display:flex;align-items:center;gap:8px;list-style:none}.tvlive summary::-webkit-details-marker{display:none}
 .tvlive .ldot{width:9px;height:9px;border-radius:50%;background:#9ca3af;flex:none}.tvlive.on .ldot{background:#16a34a;box-shadow:0 0 0 3px rgba(22,163,74,.2)}.tvlive.stale .ldot{background:#d97706}
@@ -183,8 +182,6 @@ a.app.folder i{background:linear-gradient(150deg,#6d6af0 0%,#4f46e5 48%,#3c32c4 
   <label class="tvadd">＋ GPX<input id="travelFile" type="file" accept=".gpx,application/gpx+xml,.xml,text/xml"></label>
 </div>
 <p class="tvstatus"><span id="travelStatus">No travel traces saved yet.</span> <span id="travelSyncStatus"></span></p>
-<details class="tvkey" id="travelKeyBox"><summary>Map key</summary><input id="travelMapsKey" type="text" name="gmaps-api-key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" style="-webkit-text-security:disc" placeholder="Google Maps API key (starts with AIza)"></details>
-<p class="tvstatus" id="travelMapNote" hidden></p>
 <details class="tvlive" id="travelLiveBox"><summary><span class="ldot"></span><span>Live tracking</span><small id="travelLiveState">Off</small></summary>
 <div id="travelLiveOff"><p class="muted" style="margin:10px 0">GPSLogger on your phone sends every point here, so today's route builds up on its own. Each finished day is saved as a GPX automatically.</p><button id="travelLiveOn" type="button">Turn on live tracking</button></div>
 <div id="travelLiveSetup" hidden>
@@ -1044,78 +1041,14 @@ function travelDrawEvidence(rawSegments){
   else{$('travelGapNote').classList.add('hidden');$('travelGapNote').textContent=''}
 }
 function travelFormatDuration(ms){var mins=Math.max(0,Math.round(ms/60000)),h=Math.floor(mins/60),m=mins%60;return h?h+'h '+m+'m':m+'m'}
-/* Google Maps first; if it refuses the key or cannot load, the OpenStreetMap backup (travel-osm.js) takes over.
-   window.TMap is whichever one is in use. */
-var travelMapFail='',travelRefusing=false,TRAVEL_MAP_ERR={
-  BillingNotEnabledMapError:'billing is not active on the Google Cloud project',
-  InvalidKeyMapError:'the key is wrong or was deleted',
-  MissingKeyMapError:'no key was sent',
-  ExpiredKeyMapError:'the key has expired',
-  DeletedApiProjectMapError:'the Google Cloud project was deleted',
-  ApiProjectMapError:'there is a problem with the Google Cloud project',
-  ApiNotActivatedMapError:'"Maps JavaScript API" is not enabled in the Google Cloud project',
-  ApiTargetBlockedMapError:'the key’s API restrictions do not include "Maps JavaScript API"',
-  RefererNotAllowedMapError:'the key’s website restrictions do not include this address: '+location.origin+'/*',
-  OverQuotaMapError:'the daily map quota is used up',
-  OverQuotaMapsError:'the daily map quota is used up'
-};
-function travelMapNote(){
-  var n=$('travelMapNote');if(!n)return;n.hidden=!travelMapFail;
-  n.textContent=travelMapFail?'Showing the backup map (OpenStreetMap). '+travelMapFail:'';
-  if(travelMapFail){$('travelKeyBox').hidden=false}
-}
-async function travelUseBackupMap(why){
-  travelMapFail=why;travelMapNote();
-  if(!window.TravelOSM)throw new Error(why);
-  window.TMap=await TravelOSM.load();travelMapsReady=true
-}
-/* Google only reports a refused key after its map is on the page: swap that map for the backup one */
-async function travelGoogleRefused(){
-  if(window.TMap&&TMap.osm)return;
-  if(travelRefusing)return;travelRefusing=true;
-  var code=((window.__travelMapErr||'').match(/\w+Maps?Error/)||[''])[0];
-  var why=TRAVEL_MAP_ERR[code]||(code?code:'open the Google Cloud console and check billing, the key and its restrictions');
-  try{
-    travelCloseNotePop();travelPlaybackStop();
-    await travelUseBackupMap('Google refused the map key: '+why+'.');
-    travelNoteMarkers=[];travelPolylines=[];travelMarkers=[];travelGpsMarkers=[];travelGapLines=[];
-    travelNoteDraftMarker=travelPlaybackMarker=travelNoteIW=travelGeocoder=null;travelPlaybackCameraReady=false;
-    if(travelMap){
-      travelMap=null;var old=$('travelMap'),el=old.cloneNode(false);el.removeAttribute('style');old.replaceWith(el);
-      if(travelData)await travelRender()
-    }
-    window.dispatchEvent(new Event('travelmapchange'))
-  }catch(e){travelRefusing=false;$('travelStatus').textContent=e.message}
-}
-async function loadTravelMaps(){
-  if(window.TMap)return;
-  if(window.__totalRecallMapsPromise)return window.__totalRecallMapsPromise;
-  var key=String($('travelMapsKey').value||'').trim();
-  /* Google keys are long and mixed (normally AIza…); anything else is never saved or sent to Google */
-  if(!/^(?=.*[A-Za-z])[\w.-]{30,}$/.test(key)){await travelUseBackupMap(key?'What is saved as the map key is not a Google Maps key. Paste the real one (it normally starts with AIza) under "Map key".':'Add a Google Maps key under "Map key" to use Google Maps.');return}
-  localStorage.setItem('totalRecallGoogleMapsKey_v1',key);
-  window.gm_authFailure=function(){travelGoogleRefused()};
-  /* the reason is only ever printed to the console */
-  if(!window.__travelMapErrHook){window.__travelMapErrHook=true;var ce=console.error;console.error=function(){
-    try{var m=Array.prototype.join.call(arguments,' ');if(/Google Maps JavaScript API error/.test(m)){window.__travelMapErr=m;setTimeout(travelGoogleRefused,200)}}catch(_){}
-    return ce.apply(console,arguments)}}
-  window.__totalRecallMapsPromise=new Promise(function(resolve,reject){
-    var s=document.createElement('script'),done=false;
-    function backup(){if(done)return;done=true;clearTimeout(timer);travelUseBackupMap('Google Maps could not be reached.').then(resolve,function(e){window.__totalRecallMapsPromise=null;s.remove();reject(e)})}
-    var timer=setTimeout(backup,12000);
-    window.__totalRecallMapsReady=function(){if(done)return;if(window.google&&window.google.maps){done=true;clearTimeout(timer);window.TMap=google.maps;travelMapsReady=true;resolve()}else backup()};
-    s.async=true;s.defer=true;s.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&loading=async&callback=__totalRecallMapsReady';
-    s.onerror=backup;
-    document.head.appendChild(s)
-  });
-  return window.__totalRecallMapsPromise
-}
+/* 25 Dec 2026: free satellite + street maps (travel-osm.js) replace Google Maps, which now needs a paid billing account.
+   window.TMap has the same shape as google.maps. */
+async function loadTravelMaps(){if(!window.TMap)window.TMap=await TravelOSM.load();travelMapsReady=true}
 async function travelEnsureMap(){
   await loadTravelMaps();
   if(!travelMap){
     var first=(travelData&&travelData.segments&&travelData.segments[0]&&travelData.segments[0][0])||{lat:0,lng:0};
     travelMap=new TMap.Map($('travelMap'),{center:{lat:first.lat,lng:first.lng},zoom:12,mapTypeControl:true,streetViewControl:false,fullscreenControl:true,gestureHandling:'greedy'});
-    if(!TMap.osm&&window.MutationObserver)new MutationObserver(function(_,o){if($('travelMap').querySelector('.gm-err-container')){o.disconnect();setTimeout(travelGoogleRefused,400)}}).observe($('travelMap'),{childList:true,subtree:true});
     travelMap.addListener('click',function(e){if(travelData&&e.latLng)travelChooseNotePoint({lat:e.latLng.lat(),lng:e.latLng.lng()})});
     travelMap.addListener('zoom_changed',function(){var z=travelMap.getZoom();if(isFinite(z)&&z>=1&&z<=22)travelPlaybackZoom=z});
     travelMap.addListener('dragstart',function(){if(travelPlaybackFollow){travelPlaybackFollow=false;travelPlaybackCameraReady=false;if($('travelCameraFollow'))$('travelCameraFollow').textContent='🎥 Follow camera: Off';if($('travelCameraStatus'))$('travelCameraStatus').textContent='Manual map view — playback will not recenter the camera.'}})
@@ -1376,7 +1309,6 @@ $('travelLiveCopy').addEventListener('click',function(){
 function travelClearData(){travelData=null;travelResetView();$('travelStatus').textContent='View cleared. Your saved GPX files remain available by date.'}
 $('startTravelTrace').addEventListener('click',async function(){
   hide('home');hide('session');hide('completedSession');hide('done');show('travelSession');
-  var k=localStorage.getItem('totalRecallGoogleMapsKey_v1')||'';$('travelMapsKey').value=k;
   db.travelFiles=db.travelFiles||{};
   /* runs on its own: waiting for its network calls here left Live tracking on "Off" and Google Drive on "…" */
   travelPurgeSep30Once().then(function(removed){if(removed){var keep=$('travelDate').value;travelPopulateDates(keep);if($('travelDate').value!==keep)travelLoadSelectedDate().catch(function(){})}}).catch(function(e){console.warn('30 Sep travel purge failed',e)});
@@ -1500,7 +1432,7 @@ window.TRToday.refilter=function(){try{var D=JSON.parse(localStorage.getItem('de
 </script>
 <script src="people-hooks.js?v=20261108a"></script><script src="people-recall.js?v=20261108a"></script>
 <script src="cinematic-review.js?v=20261105j"></script>
-<script src="travel-osm.js?v=20261225a"></script><script src="travel-cinema.js?v=20261225a"></script>
+<script src="travel-osm.js?v=20261225c"></script><script src="travel-cinema.js?v=20261225c"></script>
 <script src="plan.js?v=20261217"></script>
 <script src="wa-review.js?v=20261101a"></script>
 <script src="deleg-today.js?v=20261211a"></script>
@@ -1526,19 +1458,6 @@ try{new MutationObserver(badges).observe($("remaining"),{childList:true,characte
 document.addEventListener("visibilitychange",function(){if(!document.hidden)badges()});
 })();
 </script>
-<script>
-/* Travel Studio: show the map key box only while no key is saved; a newly entered key loads the map straight away */
-(function(){var $=function(id){return document.getElementById(id)};
-addEventListener("focusin",function(e){if(e.target.id==="travelMapsKey")e.target.select()});
-function keyBox(){var k="";try{k=localStorage.getItem("totalRecallGoogleMapsKey_v1")||""}catch(e){}$("travelKeyBox").hidden=!!k&&$("travelMapNote").hidden;$("travelKeyBox").open=!k;}
-$("startTravelTrace").addEventListener("click",keyBox);keyBox();
-/* Google Maps can be started only once per page, so a new key needs a reload */
-$("travelMapsKey").addEventListener("change",function(){var k=this.value.trim();if(!k)return;
-  if(!/^(?=.*[A-Za-z])[\w.-]{30,}$/.test(k)){$("travelMapNote").hidden=false;$("travelMapNote").textContent="That is not a Google Maps key, so it was not saved. A key is about 39 characters long and normally starts with AIza.";return}
-  localStorage.setItem("totalRecallGoogleMapsKey_v1",k);location.hash="travel";location.reload();});
-})();
-</script>
-
 <script>
 /* Finance Studio folder: money now with its personal / APDCL split, as last worked out by the Money Book */
 (function(){try{const m=JSON.parse(localStorage.getItem("money-summary")||"null"),e=document.getElementById("mtSum");if(!m||!e||!m.any)return;

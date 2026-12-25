@@ -185,7 +185,7 @@ async function start(dates,weekStart){
   $('tcMsg').innerHTML='<div class="loading"><i></i><i></i><i></i><span id="tcLoadTxt">Loading the map…</span></div>';
   $('tcGo').disabled=$('tcGoDay').disabled=true;
   function fail(html){$('tcMsg').innerHTML='<div class="sub">'+html+'</div>';$('tcGo').disabled=$('tcGoDay').disabled=false}
-  try{await TB().maps()}catch(e){fail(h(e.message)+' Open Travel Studio → Map key to add it.');return}
+  try{await TB().maps()}catch(e){fail(h(e.message));return}
   var days=[],fails=[];
   for(var i=0;i<dates.length;i++){
     var d=dates[i];if($('tcLoadTxt'))$('tcLoadTxt').textContent='Loading '+fmt(d,{weekday:'long'})+'…';
@@ -394,7 +394,5 @@ function close(){
   try{if(document.fullscreenElement)document.exitFullscreen()}catch(_){}
   var el=$('tcine');if(el)el.remove()
 }
-/* Google refused its key while a film was on: go back to the picker, which now uses the backup map */
-window.addEventListener('travelmapchange',function(){if(!S||!S.map)return;if(S.single)open(S.dayDate,'day');else open(S.week.start)});
 window.TravelCinema={open:open,close:close,_buildDay:buildDay,_simplify:simplify};
 })();
