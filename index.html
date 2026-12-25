@@ -183,7 +183,7 @@ a.app.folder i{background:linear-gradient(150deg,#6d6af0 0%,#4f46e5 48%,#3c32c4 
   <label class="tvadd">＋ GPX<input id="travelFile" type="file" accept=".gpx,application/gpx+xml,.xml,text/xml"></label>
 </div>
 <p class="tvstatus"><span id="travelStatus">No travel traces saved yet.</span> <span id="travelSyncStatus"></span></p>
-<details class="tvkey" id="travelKeyBox"><summary>Map key</summary><input id="travelMapsKey" type="password" placeholder="Google Maps API key"></details>
+<details class="tvkey" id="travelKeyBox"><summary>Map key</summary><input id="travelMapsKey" type="text" name="gmaps-api-key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" style="-webkit-text-security:disc" placeholder="Google Maps API key (starts with AIza)"></details>
 <p class="tvstatus" id="travelMapNote" hidden></p>
 <details class="tvlive" id="travelLiveBox"><summary><span class="ldot"></span><span>Live tracking</span><small id="travelLiveState">Off</small></summary>
 <div id="travelLiveOff"><p class="muted" style="margin:10px 0">GPSLogger on your phone sends every point here, so today's route builds up on its own. Each finished day is saved as a GPX automatically.</p><button id="travelLiveOn" type="button">Turn on live tracking</button></div>
@@ -1091,7 +1091,8 @@ async function loadTravelMaps(){
   if(window.TMap)return;
   if(window.__totalRecallMapsPromise)return window.__totalRecallMapsPromise;
   var key=String($('travelMapsKey').value||'').trim();
-  if(!key){await travelUseBackupMap('Add a Google Maps key under "Map key" to use Google Maps.');return}
+  /* Google keys are long and mixed (normally AIza…); anything else is never saved or sent to Google */
+  if(!/^(?=.*[A-Za-z])[\w.-]{30,}$/.test(key)){await travelUseBackupMap(key?'What is saved as the map key is not a Google Maps key. Paste the real one (it normally starts with AIza) under "Map key".':'Add a Google Maps key under "Map key" to use Google Maps.');return}
   localStorage.setItem('totalRecallGoogleMapsKey_v1',key);
   window.gm_authFailure=function(){travelGoogleRefused()};
   /* the reason is only ever printed to the console */
@@ -1528,10 +1529,12 @@ document.addEventListener("visibilitychange",function(){if(!document.hidden)badg
 <script>
 /* Travel Studio: show the map key box only while no key is saved; a newly entered key loads the map straight away */
 (function(){var $=function(id){return document.getElementById(id)};
+addEventListener("focusin",function(e){if(e.target.id==="travelMapsKey")e.target.select()});
 function keyBox(){var k="";try{k=localStorage.getItem("totalRecallGoogleMapsKey_v1")||""}catch(e){}$("travelKeyBox").hidden=!!k&&$("travelMapNote").hidden;$("travelKeyBox").open=!k;}
 $("startTravelTrace").addEventListener("click",keyBox);keyBox();
 /* Google Maps can be started only once per page, so a new key needs a reload */
 $("travelMapsKey").addEventListener("change",function(){var k=this.value.trim();if(!k)return;
+  if(!/^(?=.*[A-Za-z])[\w.-]{30,}$/.test(k)){$("travelMapNote").hidden=false;$("travelMapNote").textContent="That is not a Google Maps key, so it was not saved. A key is about 39 characters long and normally starts with AIza.";return}
   localStorage.setItem("totalRecallGoogleMapsKey_v1",k);location.hash="travel";location.reload();});
 })();
 </script>
