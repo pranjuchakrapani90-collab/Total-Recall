@@ -502,6 +502,7 @@ body.hasbar .wrap{padding-bottom:96px}
 <nav class="modes" id="modes" aria-label="Melodic Lead"></nav>
 <nav class="stepper" id="stepper" aria-label="Session steps"></nav>
 <div class="ctx" id="ctx" hidden></div>
+<div id="stepToast" class="gtoast" hidden role="status"></div>
 <div id="goalToast" class="gtoast" hidden role="status">🎸 Today's goal reached. Keep going if you like!</div>
 <div id="nowbar" class="nowbar" hidden><button type="button" class="play" id="nbPlay" data-nbplay="1">▶ Play</button><button type="button" class="nbp" id="nbPause" data-nbpause="1" hidden >❚❚ Pause</button><button type="button" class="nbp" id="nbRestart" data-nbrestart="1" hidden >⏮ Start over</button><span class="nbtxt"><span id="nbInfo" class="nbinfo">Playing</span><span id="nbGoal" class="nbgoal"></span></span><span class="nbbpm" id="nbBpm" hidden></span><button type="button" class="nbdone" id="nbDone" data-mdone="1" hidden>✓ Done</button><button type="button" id="nbResume" data-resume="1" hidden>🔈 Restore sound</button></div>
 <main id="view"><div class="loading">Loading your session…</div></main>
@@ -1411,7 +1412,7 @@ const writeEvents=ro=>cellEvents(wA(),W.mode,ro);
    minor scale and minor pentatonic (same key note): 20 exercises. Then the next pattern is written in. When all
    patterns are in, the tempo window moves up 5 bpm and every pattern goes round again. (Order and 40 bpm start: 28 Dec 2026) */
 /* 12 Dec 2026: each level is a tempo window, like the Soloing Course's climb: playback starts at T and goes up
-   5 bpm each time round the loop until T+20, then stays there (40→60, then 45→65, 50→70 …). Ticks from the old 20–35 bpm windows stay in p.prog but no longer count. */
+   5 bpm each time round the loop until T+20, plays that once and is done (40→60, then 45→65, 50→70 …). Ticks from the old 20–35 bpm windows stay in p.prog but no longer count. */
 const CW=20,CSTEP=5,T0=40;
 const CT=[];for(let t=T0;t+CW<=160;t+=5)CT.push(t);
 const winTxt=t=>`${t}→${t+CW}`;
@@ -1945,7 +1946,7 @@ function testBtn(id){return "";} // Play & score is the bottom bar's Play button
 const scoredId=m=>scoreOn()&&(m==="pos"||/^i\d+$/.test(m||""));
 function testPanel(id,key){
   const sc=today.scores&&today.scores[key];
-  if(!scoreOn())return `<p class="howto"><b>▶ Play</b> in the bar at the bottom: the trainer plays it for you with the backing. Play along from the tab.${climbOn()?` It starts at <b>${toBeat(today.tempo,tempoF(id))} bpm</b> and goes up a step each time round, to <b>${toBeat(today.tempo+CW,tempoF(id))}</b>, then stays there.`:""} Tap Done when it feels right${climbOn()?" at the top tempo":""}.</p>`;
+  if(!scoreOn())return `<p class="howto"><b>▶ Play</b> in the bar at the bottom: the trainer plays it for you with the backing. Play along from the tab.${climbOn()?` It starts at <b>${toBeat(today.tempo,tempoF(id))} bpm</b> and goes up a step each time round, to <b>${toBeat(today.tempo+CW,tempoF(id))}</b>. After one full time round at the top tempo it is marked done and the next step opens, waiting for you to tap Play. You can tap Done sooner.`:" Tap Done when it feels right."}</p>`;
   return `<p class="howto"><b>▶ Play &amp; score</b> (bottom bar): after a count-in, play it on the guitar while Guitar Studio listens through the USB cable and checks every note${S.hearNotes?"; you hear the notes and backing at the same time":"; you hear only the click"}. ${S.pass}%${S.pass<100?" or more":""} marks it done and moves you to the next step; below that, it starts again by itself after the count-in (tap Stop to stop, or Done yourself).${sc?` <span class="best">Best so far: ${sc.best}% · last ${sc.last}% · ${sc.tries} ${sc.tries===1?"try":"tries"}</span>`:""}</p>
   <div class="tpanel" id="tp-${id}" hidden></div><div class="res" id="res-${id}"></div>`;
 }
@@ -2257,6 +2258,12 @@ function climbStep(tC){if(!play||!play.climb||curTempo>=play.climb.to)return;
   play.lastT=tC;play.lastB=play.clickBeat-1;curTempo=Math.min(play.climb.to,curTempo+CSTEP);
   const bp=document.getElementById("nbBpm");if(bp)bp.textContent=bpmTxt();
   const tv=document.getElementById("tempoV");if(tv)tv.textContent=curTempo;const ti=document.getElementById("tempo");if(ti)ti.value=curTempo;}
+/* 29 Dec 2026: a full time round at the top tempo finishes the step: it is marked done and the next step opens, waiting for Play.
+   Looping picked bars never counts as finishing. */
+const climbDone=()=>!!(play&&play.climb&&!play.bars&&!play.pendingE&&!play.test&&!play.ro&&curTempo>=play.climb.to&&play.id===mainId());
+function climbFinish(p){if(play!==p)return;
+  const b=pageDone()||document.querySelector(".navf .play.big[data-go]"),was=!!pageDone();stop();if(!b)return;b.click();
+  const t=document.getElementById("stepToast");if(t){t.textContent=(was?"✓ Marked done. ":"✓ Finished. ")+(view==="summary"?"Session complete!":"Tap Play when you're ready.");t.hidden=false;clearTimeout(climbFinish.t);climbFinish.t=setTimeout(()=>{t.hidden=true;},4000);}}
 function setBtn(id,ro,on,test){const b=document.querySelector(test?`[data-test="${id}"]`:ro==="groove"?`[data-groove="${id}"]`:ro?`[data-rhy="${id}"]`:`[data-play="${id}"]`);
   if(b&&test){b.classList.toggle("on",on);b.textContent=on?"■ Stop":"🎤 Play & score";}
   else if(b){b.classList.toggle("on",on);b.setAttribute("aria-pressed",on);
@@ -2356,6 +2363,7 @@ function schedule(){
     if(tC===t){if(play.test&&play.clickBeat<0)(play.ci=play.ci||[]).push(tC);if(play.clickBeat<0||(S.click&&!play.dr.length))click(tC,((play.clickBeat%play.bpb)+play.bpb)%play.bpb===0);play.clickBeat++;
       if(play.clickBeat>=off+play.total&&play.evi>=play.ev.length){
         if(play.test){play.clickBeat=Infinity;play.evi=Infinity;play.chi=Infinity;play.dri=Infinity;}else if(play.after&&S.loop){climbStep(tC);const F=play.after;play.base+=play.total;play.after=null;play.resumed=0;Object.assign(play,{ev:F.ev,ch:F.ch,dr:F.dr,total:F.total,bars:null,evi:0,chi:0,dri:0});setNowbar();}
+      else if(climbDone()){const p=play;play.clickBeat=Infinity;play.evi=Infinity;play.chi=Infinity;play.dri=Infinity;setTimeout(()=>climbFinish(p),Math.max(0,(tC-now)*1000+400));}
       else if(S.loop||play.bars||(play.id==="pos"&&parentMajor())){if(S.loop)climbStep(tC);play.base+=play.total;play.evi=0;play.chi=0;play.dri=0;}else{const p=play;setTimeout(()=>{if(play===p)stop();},Math.max(0,(tC-now)*1000+300));play.clickBeat=Infinity;play.evi=Infinity;play.chi=Infinity;play.dri=Infinity;}}
       continue;}
     const e=play.ev[play.evi];if(!e.rest){const m=e.m!=null?e.m:posData.notes[e.n].m;
