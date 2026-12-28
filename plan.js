@@ -1,4 +1,8 @@
-/* Guitar Studio · the cycle: 30 min Melodic Lead → 30 min Soloing Course (30 each from 22 Nov 2026; 15 each before).
+/* Guitar Studio · the cycle: 30 min of Melodic Lead (with 30 min Soloing Course from 22 Nov to 27 Dec 2026; 15 each before).
+   (Song Lab is hidden from 28 Dec 2026 too: its page, songs and minutes are kept. To bring it back, set SL_ON in studio.html
+    and restore the section menus in studio.html and guitar.html.)
+   (Soloing Course is hidden from 28 Dec 2026, to be rebuilt later. Its page, ticks and minutes are kept. To bring it back,
+    delete until:"2026-12-28" from its PLAN line, set SC_ON in studio.html and restore the "Soloing" links in the section menus.)
    (Fingerstyle Solo is on hold from 22 Nov 2026, hidden everywhere, so the two plectrum courses get finished first.
     To bring it back, delete until:"2026-11-22" from its PLAN line and restore the Fingerstyle links/flags marked FS_ON.)
    (Order from 15 Nov 2026: the two plectrum sections come first, then fingerstyle last, so the pick is put down once.)
@@ -14,7 +18,7 @@
 const PLAN=[
   {k:"ml",n:"Melodic Lead",ico:"🎸",href:"guitar.html",min:15,mins:{"2026-11-22":30},col:"#4f46e5"},
   // {k:"lc",n:"Lead Course",ico:"⚡",href:"lead.html",min:10,col:"#0f766e"}, // on hold
-  {k:"sc",n:"Soloing Course",ico:"✍️",href:"solo.html",min:15,mins:{"2026-11-22":30},col:"#c2410c",from:"2026-10-20"},
+  {k:"sc",n:"Soloing Course",ico:"✍️",href:"solo.html",min:15,mins:{"2026-11-22":30},col:"#c2410c",from:"2026-10-20",until:"2026-12-28"},
   {k:"fs",n:"Fingerstyle Solo",ico:"🎶",href:"fingerstyle.html",min:15,col:"#7c3aed",until:"2026-11-22"}]; // on hold
 /* a section's minutes on day k: min, changed from each date in mins (so past cycles keep the minutes they had) */
 const minOn=(p,k)=>Object.keys(p.mins||{}).sort().reduce((m,d)=>k>=d?p.mins[d]:m,p.min);
@@ -99,7 +103,7 @@ function watch(here,o){style();o=o||{};const live=()=>{try{return Math.max(0,Mat
     const prevKey="gsp-celebrated-c"+c.done;let cel=null;try{cel=localStorage.getItem(prevKey);}catch(e){cel="1";}
     if(c.done&&c.closedOn===dkey(new Date())&&!cel){try{localStorage.setItem(prevKey,"1");}catch(e){}
       const was=o.playing&&o.playing();if(was&&o.stop)o.stop();
-      show(`<div><b>🎉 Cycle ${c.done} complete.</b> Every section has had its minutes${was?", so the player has stopped":""}. Cycle ${c.n} starts now.</div>${barHTML(c.rows,here)}<div class="row"><button type="button">Keep going here</button></div>`,"#059669");return;}
+      show(`<div><b>🎉 Cycle ${c.done} complete.</b> ${c.rows.length>1?"Every section has had its minutes":`${P.min} minutes of ${P.n} done`}${was?", so the player has stopped":""}. Cycle ${c.n} starts now.</div>${barHTML(c.rows,here)}<div class="row"><button type="button">Keep going here</button></div>`,"#059669");return;}
     if(shown)return;
     const me=c.rows.find(r=>r.k===here);if(me.sec<me.min*60)return;
     try{localStorage.setItem(key,"1");}catch(e){}

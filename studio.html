@@ -161,7 +161,6 @@ details.more>section+section{margin-top:18px}
   <a class="backlink" href="./">← Pranju OS</a>
   <div class="eyebrow">Guitar practice</div>
   <h1>Guitar Studio</h1>
-  <nav class="studio" aria-label="Guitar Studio sections"><a href="guitar.html">Melodic Lead</a><a href="solo.html">Soloing</a><a href="songlab.html">Song Lab</a></nav>
 
   <p id="hubSync"></p>
 </div></header>
@@ -207,7 +206,7 @@ details.more>section+section{margin-top:18px}
       <label>What went well<textarea id="nGood" rows="2" placeholder="e.g. pattern 7 clean at 45 bpm in shape C"></textarea></label>
       <label>Fix next time<textarea id="nFix" rows="2" placeholder="e.g. pick stroke drifts on string crossings in shape A"></textarea></label>
     </div>
-    <div class="nrow"><select id="nSec" aria-label="Section"><option value="">General</option><option value="ml">Melodic Lead</option><option value="sc">Soloing Course</option><option value="sl">Song Lab</option></select>
+    <div class="nrow"><select id="nSec" aria-label="Section"><option value="">General</option><option value="ml">Melodic Lead</option></select>
       <button class="pri" id="nSave" type="button" disabled>Save note</button><span id="nMsg" style="font-size:13px;color:var(--muted)"></span></div>
     <ul class="nlist" id="nList"></ul>
     <button class="linkb" id="nMore" type="button" hidden></button>
@@ -215,7 +214,7 @@ details.more>section+section{margin-top:18px}
   </details>
 </main>
 
-<script src="plan.js?v=20261217"></script>
+<script src="plan.js?v=20261228"></script>
 <script>
 "use strict";
 const NUL=document.createElement("div"),$=id=>document.getElementById(id)||NUL;
@@ -233,6 +232,9 @@ function dayMap(){
   if(FS_ON)cnt(get("fs-v1"),"fs");cnt(get("solo-v1"),"sc");cnt(get("songlab-v1"),"sl");
   const lp=get("leadpath-v1");if(lp)cnt(lp,"lc","2026-10-18");else{cnt(get("caged-v1"),"lc","2026-10-18");cnt(get("lead-v1"),"lc","2026-10-18");}
   return M;}
+const SC_ON=false; // Soloing Course hidden from 28 Dec 2026, to be rebuilt later: past minutes still count in totals and charts
+const SL_ON=false; // Song Lab hidden from 28 Dec 2026, same way
+const secOn=k=>(FS_ON||k!=="fs")&&(SC_ON||k!=="sc")&&(SL_ON||k!=="sl");
 const FS_ON=false; // Fingerstyle Solo on hold from 22 Nov 2026: hidden from charts, totals, notes and advice
 const secTot=(m,withDr)=>m?Object.entries(m).reduce((a,[k,v])=>a+(k==="dr"&&!withDr?0:v),0):0;
 
@@ -249,7 +251,7 @@ function render(){
   months(M,goal);
 
   /* focus: the newest "fix next time" */
-  const fx=GSData.notes().filter(n=>FS_ON||n.sec!=="fs").find(n=>n.fix);
+  const fx=GSData.notes().filter(n=>secOn(n.sec)).find(n=>n.fix);
   $("focus").hidden=!fx;if(fx){$("focusTxt").textContent=fx.fix;const d=new Date(fx.t);$("focusWhen").textContent=`Your note${fx.sec?" for "+NAME[fx.sec]:""}, ${d.toLocaleDateString(undefined,{day:"numeric",month:"short"})}`;}
 
   /* Melodic Lead */
@@ -359,7 +361,7 @@ function insights(M,goal){
 
   /* one piece of honest advice from the numbers */
   let a="";
-  const core=(FS_ON?["ml","sc","fs"]:["ml","sc"]).map(k=>({k,v:S[k]||0}));const lo=core.slice().sort((x,y)=>x.v-y.v)[0],hi=core.slice().sort((x,y)=>y.v-x.v)[0];
+  const core=["ml","sc","fs"].filter(secOn).map(k=>({k,v:S[k]||0}));const lo=core.slice().sort((x,y)=>x.v-y.v)[0],hi=core.slice().sort((x,y)=>y.v-x.v)[0];
   if(T<60)a="";
   else if(hi.v>0&&lo.v<hi.v*.5)a=`${NAME[lo.k]} has had ${Math.round(lo.v/60)} min in 30 days against ${Math.round(hi.v/60)} for ${NAME[hi.k]}. Start your next sitting there so the cycle stays balanced.`;
   else if(gd<10)a=`Goal met on ${gd} of the last 30 days. Shorter, daily sittings beat long occasional ones: aim for one full section every day.`;
@@ -368,7 +370,7 @@ function insights(M,goal){
 
 /* practice notes */
 let showAll=false,armed=null;
-function notesList(){const L=GSData.notes().filter(n=>FS_ON||n.sec!=="fs"),V=showAll?L:L.slice(0,4);
+function notesList(){const L=GSData.notes().filter(n=>secOn(n.sec)),V=showAll?L:L.slice(0,4);
   $("nList").innerHTML=V.map(n=>{const d=new Date(n.t);return `<li style="--c:${COL[n.sec]||"#a8a29e"}"><span class="dot"></span><div><small>${d.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"})}${n.sec?" · "+NAME[n.sec]:""}</small>${n.good?`<div><span class="tg">Good</span>${esc(n.good)}</div>`:""}${n.fix?`<div><span class="tg">Fix</span>${esc(n.fix)}</div>`:""}</div><button class="x${armed===n.id?" arm":""}" type="button" data-del="${n.id}" aria-label="Delete note">${armed===n.id?"Delete?":"×"}</button></li>`;}).join("");
   $("nMore").hidden=L.length<=4;$("nMore").textContent=showAll?"Show fewer":`Show all ${L.length} notes`;}
 $("nMore").onclick=()=>{showAll=!showAll;notesList();};
@@ -378,12 +380,12 @@ const nOk=()=>{$("nSave").disabled=!($("nGood").value.trim()||$("nFix").value.tr
 $("nGood").oninput=$("nFix").oninput=nOk;
 $("nSave").onclick=()=>{GSData.addNote({sec:$("nSec").value,good:$("nGood").value,fix:$("nFix").value});$("nGood").value=$("nFix").value="";nOk();$("nMsg").textContent="Saved.";setTimeout(()=>{$("nMsg").textContent="";},2000);render();};
 /* preselect the section you most likely just played */
-{const M=dayMap()[dkey(new Date())]||{};const k=Object.keys(M).sort((a,b)=>M[b]-M[a])[0];if(k&&NAME[k]&&k!=="lc")$("nSec").value=k;}
+{const M=dayMap()[dkey(new Date())]||{};const k=Object.keys(M).sort((a,b)=>M[b]-M[a])[0];if(k&&NAME[k]&&k!=="lc"&&secOn(k))$("nSec").value=k;}
 
 /* the cycle */
 GSPlan.style();
 function draw(){const c=GSPlan.cycle(),rows=c.rows,nx=GSPlan.next(rows),go=$("planGo"),sk=$("planSkip");
-  const sl=GSPlan.today().find(r=>r.k==="sl");
+  const sl=SL_ON&&GSPlan.today().find(r=>r.k==="sl");
   $("planBar").innerHTML=GSPlan.barHTML(rows,nx&&nx.k,sl?[sl]:[]);
   const left=rows.reduce((a,r)=>a+Math.max(0,r.min*60-r.sec),0);
   $("cycTxt").innerHTML=`Cycle <b>${c.n}</b> · ${Math.ceil(left/60)} min to close${c.done?` · ${c.done} closed so far`:""}`;

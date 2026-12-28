@@ -212,8 +212,8 @@ select.hsel{padding:7px 8px;font-size:14px}
   <div class="toprow"><a class="backlink" href="studio.html">← Guitar Studio</a><span id="syncLine" class="sbadge"></span></div>
   <div class="eyebrow">Guitar Studio · free section</div>
   <h1>Song Lab</h1>
-  <nav class="studio" aria-label="Guitar Studio sections"><a href="guitar.html">Melodic Lead</a><a href="solo.html">Soloing</a><a href="songlab.html" class="on" aria-current="page">Song Lab</a></nav>
-  <p>Bring in a song, get its key, tempo and chords, play along, practise in its key, and hunt the vocal and solo notes by ear, one short section at a time. Open it whenever you like: it's not part of the cycle, but every minute you play here counts towards your daily goal.</p>
+  <nav class="studio" aria-label="Guitar Studio sections"><a href="guitar.html">Melodic Lead</a><a href="songlab.html" class="on" aria-current="page">Song Lab</a></nav>
+  <p>Bring in a song, get its key, tempo and chords, play along and practise in its key. Open it whenever you like: it's not part of the cycle, but every minute you play here counts towards your daily goal.</p>
   <p id="hTodayS" style="font-size:13px">Today in Guitar Studio: <b id="hToday">0</b> min</p>
 </div></header>
 <main class="wrap" id="app"></main>
@@ -221,7 +221,7 @@ select.hsel{padding:7px 8px;font-size:14px}
 <div class="transport" id="transport" hidden></div>
 <div class="kpad" id="kpad" hidden></div>
 <div id="toast" class="toast" hidden role="status"></div>
-<script src="plan.js?v=20261217"></script>
+<script src="plan.js?v=20261228"></script>
 <script>
 "use strict";
 const D=window.SongDSP;
@@ -253,6 +253,7 @@ const songSec=id=>sumDev(st.ss,st.oss,id);
 const todaySl=()=>sumDev(st.days,st.odays,dkey(new Date()));
 
 /* view state (this page only) */
+const HUNT_ON=false; // Note hunt hidden from 28 Dec 2026, to be rebuilt later; saved sections stay in each song
 const V={song:null,tab:"chords",edit:false,loopSel:0,loop:null,tabId:null,sel:null,draft:null,busy:null,drive:null};
 
 /* ===================== audio storage on this phone (IndexedDB) ===================== */
@@ -682,7 +683,7 @@ function libHTML(){const L=songs();
       <li><b>Add a song.</b> Song Lab finds the key, the tempo, where each bar starts and the chords, beat by beat.</li>
       <li><b>Chords:</b> play along with the song (slow it down, loop a few bars), or with just a click and the chord names.</li>
       <li><b>Key · practise:</b> the song's scales and chord changes, climbing in tempo.</li>
-      <li><b>Note hunt:</b> mark a short section to the hundredth of a second, loop it slow or fast until you find its notes, then move to the next. Play your sections one after another as you get through the song.</li></ol>
+</ol>
       <p class="tip">Chord and key reading is usually right for pop and rock, weaker on busy or jazzy songs. Chords it isn't sure of show in amber: check those by ear and tap to fix them.</p></section>`}`;}
 function driveHTML(){const d=V.drive;
   if(!window.PosDrive||!PosDrive.connected())return `<div class="warnbox">Google Drive isn't connected on this phone. <button type="button" class="linkb" data-dconnect="1">Connect Google Drive</button></div>`;
@@ -703,8 +704,8 @@ function songHTML(s){const k=keyOf(s),an=s.an,TBS=tabsOf(s.id);
       <div><b>${barsOf(an).length} bars</b><span>${mmss(s.dur||an.dur||0)} long</span></div>
       <div><b>${Math.round(songSec(s.id)/60)} min</b><span>played on this song</span></div></div>
     ${V.noAudio?`<p class="warnbox">This song's audio isn't on this phone${s.driveId?" and couldn't be downloaded from Drive":" (it was added on your other phone without a Drive copy)"}. You can still read the chords.</p>`:""}</section>`;
-  const seg=`<div class="seg" role="tablist">${[["chords","Chords"],["key","Key · practise"],["hunt","Note hunt"],["drums","Drums"]].map(([v,n])=>`<button type="button" data-view="${v}" class="${V.tab===v?"on":""}">${n}</button>`).join("")}</div>`;
-  if(V.tab!=="key"&&V.tab!=="hunt"&&V.tab!=="drums")V.tab="chords";
+  const seg=`<div class="seg" role="tablist">${[["chords","Chords"],["key","Key · practise"],...(HUNT_ON?[["hunt","Note hunt"]]:[]),["drums","Drums"]].map(([v,n])=>`<button type="button" data-view="${v}" class="${V.tab===v?"on":""}">${n}</button>`).join("")}</div>`;
+  if(V.tab!=="key"&&!(HUNT_ON&&V.tab==="hunt")&&V.tab!=="drums")V.tab="chords";
   if(V.tab==="drums")setTimeout(()=>dmEnsure(s),0);
   return busyHTML()+head+seg+(V.tab==="chords"?chordsHTML(s):V.tab==="hunt"?huntHTML(s):V.tab==="drums"?drumsHTML(s):keyHTML(s));}
 
