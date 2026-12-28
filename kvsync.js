@@ -12,7 +12,7 @@
 var KEYS=["bomkits","tc-prog","p2b-cur","p2b-qck","p2b-std","p2b-drill","p2b-steps","p2b-legacy","totalRecallCompletedSuppressions_v1","totalRecallGoogleMapsKey_v1",
   "gsp-skip","gs-metro-v1","health-range","dr-fb-snd","totalRecallCineSpeed","money-acct","est-practice","deleg","pos-tasks","fwd-consumer","apdcl-rev","beat-workout","beat-prefs"];
 var PREFIXES=["gsp-nudged-","gsp-celebrated-"];
-var SLOT="#kv",META="kvsync-meta-v1",SYNC_KEY="totalRecallSyncCode_v1",DEF="https://total-recall-ticktick.pranjuchakrapani90.workers.dev",SEP="\u0001";
+var SLOT="#kv",META="kvsync-meta-v2",META1="kvsync-meta-v1",SYNC_KEY="totalRecallSyncCode_v1",DEF="https://total-recall-ticktick.pranjuchakrapani90.workers.dev",SEP="\u0001";
 var ls;try{ls=window.localStorage;}catch(e){return;}
 var S=Storage.prototype,origSet=S.setItem,origRemove=S.removeItem;
 function watched(k){return KEYS.indexOf(k)>=0||PREFIXES.some(function(p){return String(k).indexOf(p)===0;});}
@@ -33,14 +33,31 @@ function unflat(f){var ks=Object.keys(f);if(!ks.length)return null;
   ks.forEach(function(p){var parts=p.split(SEP),cur=root;for(var i=0;i<parts.length-1;i++){if(!cur[parts[i]]||typeof cur[parts[i]]!=="object")cur[parts[i]]={};cur=cur[parts[i]];}
     cur[parts[parts.length-1]]=JSON.parse(f[p]).j;});
   return JSON.stringify(root);}
-function meta(){try{var m=JSON.parse(ls.getItem(META)||"null");if(m&&m.snap&&m.t)return m;}catch(e){}return {snap:{},t:{}};}
-function saveMeta(m){try{origSet.call(ls,META,JSON.stringify(m));}catch(e){}}
+/* What is remembered between visits: for every leaf, when it last changed here and a short fingerprint of its value.
+   28 Dec 2026: until now a full copy of every value was kept (2.2 MB), which filled the browser's 5 MB and stopped saves.
+   Stored as {v:2,k:{key:{path:[time,fingerprint] | time (deleted)}}}. In memory: t = times, prev = fingerprints as of last
+   time, snap = the values now (filled by stamp, so always call stamp after meta). */
+function fp(s){var a=0xdeadbeef,b=0x41c6ce57;for(var i=0;i<s.length;i++){var c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677);}
+  a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);
+  return (4294967296*(2097151&b)+(a>>>0)).toString(36);}
+function pack(m){var o={};Object.keys(m.t).forEach(function(k){var q=o[k]={},v=m.snap[k]||{};Object.keys(m.t[k]).forEach(function(p){q[p]=p in v?[m.t[k][p],fp(v[p])]:m.t[k][p];});});return JSON.stringify({v:2,k:o});}
+function meta(){var m={snap:{},prev:{},t:{}};
+  try{var x=JSON.parse(ls.getItem(META)||"null");if(x&&x.k){Object.keys(x.k).forEach(function(k){var t=m.t[k]={},h=m.prev[k]={};Object.keys(x.k[k]).forEach(function(p){var e=x.k[k][p];if(Array.isArray(e)){t[p]=e[0];h[p]=e[1];}else t[p]=e;});});return m;}}catch(e){}
+  /* first run after the change: turn the old full copy into fingerprints */
+  var old=null;try{old=ls.getItem(META1);var y=JSON.parse(old||"null");
+    if(y&&y.snap&&y.t&&typeof y.t==="object"){m.t=y.t;Object.keys(y.snap).forEach(function(k){m.prev[k]={};m.t[k]=m.t[k]||{};Object.keys(y.snap[k]).forEach(function(p){m.prev[k][p]=fp(y.snap[k][p]);});});
+      var small=pack({t:m.t,snap:y.snap});
+      /* what is left under the old name makes a page still running the old code stop syncing (it fails safely) until it is reloaded */
+      origSet.call(ls,META1,'{"snap":{},"t":"moved"}');
+      try{origSet.call(ls,META,small);}catch(e){origSet.call(ls,META1,old);}}}catch(e){}
+  return m;}
+function saveMeta(m){try{origSet.call(ls,META,pack(m));}catch(e){console.warn("Pranju OS sync: storage is full on this device",e&&e.message);}}
 /* note what changed on this device since last time */
-function stamp(m){var now=Date.now();allKeys().forEach(function(k){var cur=flat(ls.getItem(k)),prev=m.snap[k]||{},t=m.t[k]=m.t[k]||{};
-  Object.keys(cur).forEach(function(p){if(prev[p]!==cur[p])t[p]=now;});
+function stamp(m){var now=Date.now(),ks=allKeys();ks.forEach(function(k){var cur=flat(ls.getItem(k)),prev=m.prev[k]||{},t=m.t[k]=m.t[k]||{};
+  Object.keys(cur).forEach(function(p){if(!(p in prev)||prev[p]!==fp(cur[p]))t[p]=now;});
   Object.keys(prev).forEach(function(p){if(!(p in cur))t[p]=now;});
   m.snap[k]=cur;});
-  Object.keys(m.snap).forEach(function(k){if(allKeys().indexOf(k)<0){var t=m.t[k]=m.t[k]||{};Object.keys(m.snap[k]).forEach(function(p){t[p]=now;});m.snap[k]={};}});}
+  Object.keys(m.prev).forEach(function(k){if(ks.indexOf(k)<0){var t=m.t[k]=m.t[k]||{};Object.keys(m.prev[k]).forEach(function(p){t[p]=now;});m.snap[k]={};}});}
 function payload(m){var o={};Object.keys(m.t).forEach(function(k){o[k]={v:m.snap[k]||{},t:m.t[k]};});return {v:1,keys:o};}
 /* take the newer change leaf by leaf; returns the keys this device changed */
 function merge(m,R){var changed=[];Object.keys((R&&R.keys)||{}).forEach(function(k){if(!watched(k))return;
