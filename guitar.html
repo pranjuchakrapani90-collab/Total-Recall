@@ -633,7 +633,9 @@ const PROG={
 };
 const HOME={major:"maj",minor:"min",majpent:"maj",minpent:"min"};
 const QINT={maj:[0,4,7],min:[0,3,7],"7":[0,4,7,10],dim:[0,3,6],maj7:[0,4,7,11],m7:[0,3,7,10],m7b5:[0,3,6,10]};
-const chordName=(root,q)=>NOTE[(S.keyPc+root)%12]+({min:"m","7":"7",dim:"°",maj7:"maj7",m7:"m7",m7b5:"m7♭5"}[q]||"");
+/* the key everything on the page uses: the pattern's own random key in a session, else the key chosen in Settings */
+let stepKey=null;const kp=()=>stepKey!=null?stepKey:S.keyPc;
+const chordName=(root,q)=>NOTE[(kp()+root)%12]+({min:"m","7":"7",dim:"°",maj7:"maj7",m7:"m7",m7b5:"m7♭5"}[q]||"");
 
 /* ===================== Positions ===================== */
 /* The five CAGED shapes of the major scale, written for C major (frets per string, low E to high e).
@@ -875,7 +877,7 @@ const MEL=[["A1","P1"],["A1","P4"],["A2","P2"],["A2","P5"],["A3","P3"],["A3","P1
   ["D1"],["D2"],["D3"],["D4"],["D5","P1"],["D5","P4"],["D6","P2"],["D6","P5"]].map(([kd,prog])=>({kd,prog}));
 const melType=i=>MK[MEL[i].kd].t;
 function harm(){
-  const minor=today.scale==="minpent",ints=minor?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11],tonic=S.keyPc,seen=new Set();
+  const minor=today.scale==="minpent",ints=minor?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11],tonic=kp(),seen=new Set();
   const notes=cagedNotes(parentTonic(today.scale,tonic),today.position).filter(n=>!seen.has(n.m)&&seen.add(n.m))
     .map(n=>({...n,deg:ints.indexOf(((n.m-tonic)%12+12)%12)})).filter(n=>n.deg>=0);
   return {notes,ints,minor};
@@ -974,7 +976,7 @@ function melEvents(mi,ro){
 }
 function melCard(id,it,idx){
   const M=MEL[it.i],K=MK[M.kd],T=MTYPE[K.t],H=harm(),E=melEvents(it.i),done=today.done.includes(keyOf(it));
-  const key=H.minor?`${NOTE[S.keyPc]} natural minor`:`${NOTE[S.keyPc]} major`;
+  const key=H.minor?`${NOTE[kp()]} natural minor`:`${NOTE[kp()]} major`;
   const chordsTxt=M.prog?[...new Set(E.ch.filter(c=>c.label).map(c=>chordName(c.root,c.q)))].join(", "):"";
   const progTxt=M.prog?`${progRoman(H,M.prog)}: <b class="prog">${PRG[M.prog].map(d=>{const c=dchord(H,d,K.sev);return chordName(c.root,c.q);}).join(" – ")}</b>, played twice, ending on ${chordName(0,dchord(H,0,K.sev).q)}`:"";
   return `<section class="ex mel${done?" done":""}" id="card-${id}">
@@ -1377,7 +1379,7 @@ let WA=null;const wA=()=>WA||(WA=analyzeW());
 function cellEvents(A,mode,ro){
   if(!A||!A.ok)return {ev:[{rest:1,b:0,d:4}],ch:[],total:4,bpb:4,R:null};
   const d=A.dur,c=A.c,bpb=4,ev=[],r48=x=>Math.round(x*48)/48,glen=r48(c.length*d);let t=0;
-  const ch0={root:pcOf(A.k-S.keyPc),q:HOME[A.sc]};
+  const ch0={root:pcOf(A.k-kp()),q:HOME[A.sc]};
   const gl=breathLen(glen,d),gap=gl>0;
   const breathe=()=>{if(gap){ev.push({rest:1,b:t,d:gl,grp:null});t=r48(t+gl);}
     const nb=Math.ceil(t-1e-6);if(!gap&&nb>t+1e-6){ev.push({rest:1,b:t,d:r48(nb-t),grp:null});t=nb;}};
@@ -1420,7 +1422,18 @@ const CSC=[["major","M","Major scale"],["majpent","Q","Major pentatonic"],["mino
 const CSH=[[0,1],[2,3]].flatMap(fam=>[1,2,3,4,5].flatMap(p=>fam.map(i=>({sc:CSC[i][0],p,k:CSC[i][1]+p}))));
 const NSH=CSH.length; // 20 exercises; warm-up box g covers exercises 2g (scale) and 2g+1 (its pentatonic)
 const shLab=x=>`${CSC.find(c=>c[0]===x.sc)[2]} · ${CAGED[x.p-1].n} shape`;
-const boxLab=g=>`${g<5?"Major":"Minor"} · ${CAGED[CSH[2*g].p-1].n} shape`;
+/* 28 Dec 2026: every pattern gets one random key for its whole session. The first is C, then all 12 keys come up once,
+   in random order, before any repeats. x.pkey = the session's key, x.kbag = keys used so far in the round of 12.
+   Seeded by the session id, so both phones agree. */
+const keyRand=()=>S.keyRand!==false;
+function dealKey(s){if(s.pkey!=null)return;
+  const prev=Object.values(sessions).filter(x=>x.kind==="own"&&x!==s&&x.pkey!=null&&x.kbag&&x.started<=s.started).sort((a,b)=>a.started<b.started?1:-1)[0];
+  if(!prev){s.pkey=0;s.kbag=[0];return;}
+  const used=prev.kbag.length>=12?[]:[...prev.kbag],left=[...Array(12).keys()].filter(k=>!used.includes(k)&&k!==prev.pkey);
+  s.pkey=left[Math.floor(rng(s.id+"-key")()*left.length)];s.kbag=[...used,s.pkey];}
+const keyAt=s=>keyRand()&&s&&s.pkey!=null?s.pkey:S.keyPc;
+const keyLab=(g,s)=>`${NOTE[keyAt(s||today)]} ${g<5?"major":"minor"} · ${CAGED[CSH[2*g].p-1].n} shape`;
+const exLab=(j,s)=>`${NOTE[keyAt(s||today)]} ${CSC.find(c=>c[0]===CSH[j].sc)[2].toLowerCase()} · ${CAGED[CSH[j].p-1].n} shape`;
 const sesFull=x=>x.done.length>=Math.max(10,(x.items||[]).length); // sessions finished before 28 Dec 2026 had 10
 const patProg=(p,t)=>{const a={...((p.prog&&p.prog[t])||{})},s=sessions[ownId(p,t)];if(s)(s.done||[]).forEach(k=>{a[k]=a[k]||(s.doneAt&&s.doneAt[k])||1;});return a;};
 const patDoneAt=(p,t)=>{const g=patProg(p,t);return CSH.every(x=>g[x.k]);};
@@ -1447,8 +1460,8 @@ function curShape(p,T){const g=patProg(p,T);
   return CSH.find(x=>!g[x.k])||CSH[0];}
 function courseEvents(p,sh,ro){
   const A=patA(p);if(!A.ok)return cellEvents(null);
-  const keep=posData;posData=positionNotes(sh.sc,S.keyPc,sh.p);
-  try{const E=cellEvents({...A,sc:sh.sc,k:S.keyPc,lab:SCALES[sh.sc].lab},"run",ro);
+  const keep=posData;posData=positionNotes(sh.sc,kp(),sh.p);
+  try{const E=cellEvents({...A,sc:sh.sc,k:kp(),lab:SCALES[sh.sc].lab},"run",ro);
     E.ev.forEach(e=>{if(e.n!=null){const x=posData.notes[e.n];e.m=x.m;e.sf=x.s+"-"+x.f;e.dg=x.deg;delete e.n;}}); // fixed notes: no longer tied to the page's position
     return E;}finally{posData=keep;}
 }
@@ -1640,7 +1653,7 @@ const stamp=()=>{const now=new Date();return dkey(now)+"T"+pad(now.getHours())+"
 function ownSession(p,t){const id=ownId(p,t);let s=sessions[id];
   if(!s)s=sessions[id]={id,kind:"own",pid:p.id,rev:p.rev||0,tempo:t,started:stamp(),scale:"major",position:1,items:CSH.map(x=>({k:"o",sh:x.k})),done:[],doneAt:{},boxDone:{},bpos:{M:1,P:1},finished:false,boxGr:0};
   if((s.items||[]).length!==NSH)s.items=CSH.map(x=>({k:"o",sh:x.k})); // started under the old ten-shape order
-  s.finished=sesFull(s);s.pname=p.name;return s;}
+  dealKey(s);s.finished=sesFull(s);s.pname=p.name;return s;}
 function freeSession(){const id="o-free";return sessions[id]||(sessions[id]={id,kind:"own",free:true,tempo:null,started:"2000-01-01T00:00:00",scale:"major",position:1,items:[],done:[],doneAt:{},boxDone:{},bpos:{M:1,P:1},finished:true,boxGr:0});}
 function ensureToday(){const C=course();today=C.cur?ownSession(C.cur,C.T):freeSession();if(C.cur)today.tempo=C.T;}
 const curPat=()=>(S.myPats||[]).find(p=>p.id===today.pid)||null;
@@ -1661,14 +1674,14 @@ function ownSetupView(){
       <div class="crbtns"><button type="button" class="play big" data-go="write">✏️ ${C.empty?"Write a pattern":"Write your next pattern"} ▸</button>${!C.empty&&!C.fin?`<button type="button" class="ghost" data-crclose="1">I've entered all my patterns · move to ${winTxt(C.T+5)} bpm ▸</button>`:""}</div>
       ${extras}</section>`;}
   const p=curPat(),fo=firstOpen(),fresh=!today.done.length&&!boxOk(0),st=CSTG[cStage(today.tempo)];
-  const goLbl=fo==="summary"?"See the summary":isBox(fo)?`${fresh?"Start":"Continue"} with ${boxLab(boxJ(fo))} · warm-up`:`Continue with ${fo+1}: ${shLab(CSH[fo])} · pattern`;
+  const goLbl=fo==="summary"?"See the summary":isBox(fo)?`${fresh?"Start":"Continue"} with ${keyLab(boxJ(fo))} · warm-up`:`Continue with ${fo+1}: ${exLab(fo)} · pattern`;
   const plan=[0,1,2,3,4,5,6,7,8,9].map(g=>{const b=boxOk(g),n=[2*g,2*g+1].filter(itemDone).length;
-    return `<li class="${b&&n===2?"ok":""}"><span class="pk">${g+1}</span><span class="pn">${boxLab(g)}<span class="tnote"> · warm-up, pattern in the scale, pattern in the pentatonic</span></span><span class="pd">${n===2?"✓":n?"1 of 2 ✓":b?"warm-up ✓":""}</span></li>`;}).join("");
+    return `<li class="${b&&n===2?"ok":""}"><span class="pk">${g+1}</span><span class="pn">${keyLab(g)}<span class="tnote"> · warm-up, pattern in the scale, pattern in the pentatonic</span></span><span class="pd">${n===2?"✓":n?"1 of 2 ✓":b?"warm-up ✓":""}</span></li>`;}).join("");
   const ladder=CT.filter(t=>CSTG[cStage(t)]===st).map(t=>`<span class="lstep${t<today.tempo?" done":""}${t===today.tempo?" cur":""}">${t}</span>`).join("");
   return `<section class="card">
     <div class="num">Pattern ${patIndex(p)+1} of ${L.length} · Stage ${st.n} · ${winTxt(today.tempo)} bpm</div>
-    <h2>${escH(p?p.name:"")}</h2>
-    <p class="lead">${fresh?"Shape by shape: warm up on the major scale and major pentatonic, then play your pattern in each. After the five major shapes, the same with the minor scale and minor pentatonic. Take as many days as you need; the session waits for you.":`${today.done.length} of ${NSH} exercises done. Pick up where you left off.`}</p>
+    <h2>${escH(p?p.name:"")} · key of ${NOTE[keyAt(today)]}</h2>
+    <p class="lead">${fresh?"Shape by shape: warm up on the major scale and major pentatonic, then play your pattern in each. After the five major shapes, the same with the minor scale and minor pentatonic."+(keyRand()?" This whole pattern is in "+NOTE[keyAt(today)]+"; the next one gets a new random key.":"")+" Take as many days as you need; the session waits for you.":`${today.done.length} of ${NSH} exercises done. Pick up where you left off.`}</p>
     ${navHTML(null,`<button type="button" class="play big" data-go="${fo}">${goLbl} ▸</button>`).replace('class="navf"','class="navf top"')}
     <div class="ladder" aria-label="Tempo ladder">${ladder}</div>
     <div><h3>This session</h3><ol class="plan">${plan}</ol></div>
@@ -1678,7 +1691,7 @@ function ownSetupView(){
 function settingsHTML(){return `<details class="more"><summary>⚙️ Settings, mix and sync</summary>
     <div class="two">
       <div><div class="settings">
-        <label class="ctl" for="key">Key <select id="key">${KEYS.map(([k,pc])=>`<option value="${pc}"${pc===S.keyPc?" selected":""}>${k}</option>`).join("")}</select></label>
+        <label class="ctl" for="key">Key <select id="key"><option value="r"${keyRand()?" selected":""}>Random: a new key each pattern</option>${KEYS.map(([k,pc])=>`<option value="${pc}"${!keyRand()&&pc===S.keyPc?" selected":""}>Always ${k}</option>`).join("")}</select></label>
         <label class="ctl tempo" for="tempo">Tempo <input type="range" id="tempo" min="20" max="200" step="1" value="${curTempo}"> <b id="tempoV">${curTempo}</b> bpm</label>
         <p class="tnote" id="tnote"></p>
         <label class="ctl" for="seqGap">Space after each group <select id="seqGap">${GAPOPTS.map(([v,l])=>`<option value="${v}"${seqGapMode()===v?" selected":""}>${l}</option>`).join("")}</select></label>
@@ -1705,12 +1718,12 @@ function revisionHTML(){return ownSessions().some(sesFull)?`<details class="more
 function ownBoxView(){
   const j=boxJ(view),done=boxOk(j);
   let h=boxView();
-  h=h.replace(/<div class="num">Warm-up · The box/,`<div class="num">Warm-up ${j+1} of 10 · ${boxLab(j)}`);
+  h=h.replace(/<div class="num">Warm-up · The box/,`<div class="num">Warm-up ${j+1} of 10 · ${keyLab(j)}`);
   const nav=navHTML(j===0?"setup":String(2*j-1),done?`<button type="button" class="play big" data-go="${2*j}">Next: the pattern in this shape ▸</button>`:`<button type="button" class="play big donego" data-boxdone="${j}">✓ Warm-up done, now the pattern ▸</button>`);
   const i=h.lastIndexOf('<div class="navf">');return h.slice(0,i)+nav+"\n  </section>";
 }
 /* Ear cues, one per shape: hear it → sing it → see it → play it (from Eli Koskoff's "freely express yourself" exercise) */
-function earTip(sh,j){const k=NOTE[S.keyPc],pent=/pent/.test(sh.sc),maj=/^maj/.test(sh.sc);
+function earTip(sh,j){const k=NOTE[kp()],pent=/pent/.test(sh.sc),maj=/^maj/.test(sh.sc);
   const nums={major:"1 to 7",majpent:"1, 2, 3, 5, 6",minor:"1, 2, b3, 4, 5, b6, b7",minpent:"1, b3, 4, 5, b7"}[sh.sc];
   const steps={major:"as the pattern passes 3→4 and 7→1, listen for the half step (one fret). Everything else in the major scale is a whole step.",
     minor:"as the pattern passes 2→b3 and 5→b6, listen for the half step (one fret). Everything else in the minor scale is a whole step.",
@@ -1729,15 +1742,15 @@ let tip0=0;
 function ownItemView(j){
   const p=curPat(),sh=CSH[j],id="i"+j,E=eventsFor(id,false,false,true),A=patA(p),done=itemDone(j),t=today.time&&today.time[sh.k];
   const g=j>>1,sec=j%2,last=j===NSH-1,back=sec?String(j-1):"b"+g,nxt=last?"summary":sec?"b"+(g+1):String(j+1);
-  const nextLbl=last?"Finish the session":sec?`Next: ${boxLab(g+1)} warm-up`:`Next: ${shLab(CSH[j+1])}`;
+  const nextLbl=last?"Finish the session":sec?`Next: ${keyLab(g+1)} warm-up`:`Next: ${exLab(j+1)}`;
   const main=done?`<span class="undo"><button type="button" class="linkb" data-undo="${j}">Mark as not done</button></span><button type="button" class="play big" data-go="${nxt}">${nextLbl} ▸</button>`
                  :`<button type="button" class="play big donego" data-itemdone="${j}">✓ Done, ${last?"finish":"next"} ▸</button>`;
-  const P=positionNotes(sh.sc,S.keyPc,sh.p),fr=P.notes.map(n=>n.f),pi=patIndex(p),W0=cellEvents(A,"asis"),sp=spaceTxt(A);
+  const P=positionNotes(sh.sc,kp(),sh.p),fr=P.notes.map(n=>n.f),pi=patIndex(p),W0=cellEvents(A,"asis"),sp=spaceTxt(A);
   return `<section class="card ex${done?" done":""}" id="card-${id}">
     <div class="exhead"><div>
       <div class="num">${j+1} of ${NSH} · ${escH(p.name)} · ${climbOn()&&curTempo===today.tempo?winTxt(today.tempo):curTempo} bpm</div>
-      <h2>${shLab(sh)}</h2>
-      <div class="meta"><span class="chip">${NOTE[S.keyPc]} ${SCN[sh.sc]}</span><span class="chip m">frets ${Math.min(...fr)}–${Math.max(...fr)}</span><span class="chip t">${rhyName(A.dur)}</span><span class="chip m">${plab(A.c)}${A.alt?" alt.":""}</span></div>
+      <h2>${exLab(j)}</h2>
+      <div class="meta"><span class="chip">${NOTE[kp()]} ${SCN[sh.sc]}</span><span class="chip m">frets ${Math.min(...fr)}–${Math.max(...fr)}</span><span class="chip t">${rhyName(A.dur)}</span><span class="chip m">${plab(A.c)}${A.alt?" alt.":""}</span></div>
       <p class="count1">🥁 ${GROOVES[grooveOf(id)].n}${sp?" · "+sp:""}</p>
     </div></div>
     ${barsBar(id,E)}
@@ -1755,7 +1768,7 @@ function ownItemView(j){
 }
 function ownSummaryView(){
   const p=curPat(),tot=sesTime(today),C=course(),tile=(v,l)=>`<div class="tile"><b>${v}</b><span>${l}</span></div>`;
-  const rows=CSH.map((x,j)=>`<tr><td class="n">${j+1}</td><td>${shLab(x)}</td><td class="n">${fmtMin(today.time&&today.time[x.k])}</td></tr>`).join("");
+  const rows=CSH.map((x,j)=>`<tr><td class="n">${j+1}</td><td>${exLab(j)}</td><td class="n">${fmtMin(today.time&&today.time[x.k])}</td></tr>`).join("");
   const nxt=C.cur?`<div class="nextp"><div><div class="num">Next session</div><b>${escH(C.cur.name)} · ${winTxt(C.T)} bpm</b></div><button type="button" class="play big" data-newsession="1">Start the next session ▸</button></div>`
     :C.fin?`<p class="crmsg">All three stages complete 🎉</p>`
     :`<div class="nextp"><div><div class="num">Next</div><b>Write your next pattern</b></div><button type="button" class="play big" data-go="write">✏️ Write it ▸</button></div>
@@ -1763,7 +1776,7 @@ function ownSummaryView(){
   return `<section class="card">
     <div class="num">Session complete</div>
     <h2>Well played</h2>
-    <p class="lead">${escH(p?p.name:today.pname||"")} in all four scales and five shapes at ${winTxt(today.tempo)} bpm.</p>
+    <p class="lead">${escH(p?p.name:today.pname||"")} in ${NOTE[keyAt(today)]}, in all four scales and five shapes, at ${winTxt(today.tempo)} bpm.</p>
     <div class="tiles">${tile(winTxt(today.tempo),"bpm")}${tile(fmtMin(tot),"playing time")}${tile(NSH,"exercises")}${tile("Stage "+CSTG[cStage(today.tempo)].n,"stage")}</div>
     <h3>What you practised</h3>
     <table class="hist"><thead><tr><th>#</th><th>Shape</th><th>Time</th></tr></thead><tbody>
@@ -1779,7 +1792,7 @@ async function ownPDF(sess){
   const fin=Object.values(sess.doneAt||{}).sort().pop()||sess.started.slice(0,10);
   doc.setFont("helvetica","bold");doc.setFontSize(15);doc.setTextColor(23,32,51);doc.text(pdfText(`Melodic Lead revision sheet: ${p.name}`),M,15);
   doc.setFont("helvetica","normal");doc.setFontSize(9.5);doc.setTextColor(105,115,134);
-  doc.text(pdfText(`Session ${num||""} - completed ${fin} - ${sess.tempo} bpm - key of ${NOTE[S.keyPc]} - ${rhyName(A.dur)}, cell ${plab(A.c)}${A.alt?" alternating":""}`),M,21);
+  doc.text(pdfText(`Session ${num||""} - completed ${fin} - ${sess.tempo} bpm - ${"key of "+NOTE[keyAt(sess)]} - ${rhyName(A.dur)}, cell ${plab(A.c)}${A.alt?" alternating":""}`),M,21);
   doc.setDrawColor(124,58,237);doc.setLineWidth(.6);doc.line(M,24,W_-M,24);
   let gap=2.8;
   const drawTab=(E,x0,x1,top,bars)=>{const bpb=E.bpb||4,BW=(x1-x0)/bars,pad=2.6,bw=(BW-2*pad)/bpb;
@@ -1800,9 +1813,10 @@ async function ownPDF(sess){
   drawTab(WE,M+7,W_-M,44,Math.min(2,Math.ceil(WE.total/(WE.bpb||4)-1e-6)));
   // first bar of every exercise: scale on the left, its pentatonic on the right; major shapes, then minor
   const colW=(W_-2*M-8)/2;gap=2.1;
-  CSH.forEach((sh,j)=>{const row=j>>1,x=M+(j%2)*(colW+8),top=72+row*21+(row>=5?3:0),fr=positionNotes(sh.sc,S.keyPc,sh.p).notes.map(n=>n.f),E=courseEvents(p,sh,false);
-    doc.setFont("helvetica","bold");doc.setFontSize(8.2);doc.setTextColor(79,70,229);doc.text(pdfText(`${NOTE[S.keyPc]} ${SCALES[sh.sc].name}${/pent/.test(sh.sc)?"":" scale"} - ${CAGED[sh.p-1].n} shape - frets ${Math.min(...fr)}-${Math.max(...fr)}`),x,top-4);
+  const keepKey=stepKey;stepKey=keyAt(sess);CSH.forEach((sh,j)=>{const row=j>>1,x=M+(j%2)*(colW+8),top=72+row*21+(row>=5?3:0),fr=positionNotes(sh.sc,kp(),sh.p).notes.map(n=>n.f),E=courseEvents(p,sh,false);
+    doc.setFont("helvetica","bold");doc.setFontSize(8.2);doc.setTextColor(79,70,229);doc.text(pdfText(`${NOTE[kp()]} ${SCALES[sh.sc].name}${/pent/.test(sh.sc)?"":" scale"} - ${CAGED[sh.p-1].n} shape - frets ${Math.min(...fr)}-${Math.max(...fr)}`),x,top-4);
     drawTab(E,x,x+colW,top,1);});
+  stepKey=keepKey;
   doc.setFontSize(7.2);doc.setTextColor(140,148,163);
   doc.text("Bar 1 of each shape: the pattern starting from the lowest root. Orange = key note, bold = first note of a group, purple = scale degree the group starts on.",M,289,{maxWidth:W_-2*M});
   doc.save(`revision-${pdfText(p.name).replace(/[^A-Za-z0-9]+/g,"-")}-${sess.tempo}bpm-${fin}.pdf`);
@@ -1827,7 +1841,7 @@ const fmtMin=sec=>{const m=Math.round((sec||0)/60);return m<60?`${m}m`:`${Math.f
 const sesTime=d=>Object.values(d.time||{}).reduce((a,b)=>a+b,0);
 const itemName=it=>it.k==="o"?shLab(CSH.find(x=>x.k===it.sh)):it.k==="p"?`${patName(it)} · ${PAT[it.i].n}`:it.k==="v"?VOC[it.i].n:it.k==="m"?MK[MEL[it.i].kd].n:EX[it.i].t;
 const itemKind=it=>it.k==="o"?(today.pname||"Your pattern"):it.k==="p"?`${PGROUPS[PAT[it.i].g].n} · ${rhyName(PAT[it.i].dur)}`:it.k==="v"?"Phrase":it.k==="m"?MTYPE[melType(it.i)].n:"Sequence";
-const posLabel=(d)=>`${NOTE[S.keyPc]} ${SCALES[d.scale].name}, ${shapeName(d.position)}`;
+const posLabel=(d)=>`${NOTE[kp()]} ${SCALES[d.scale].name}, ${shapeName(d.position)}`;
 
 function mixHTML(){return [["vMaster","🔊 Overall",200],["vDrums","🥁 Drums",150],["vClick","Click",150],["vNotes","♪ Guide notes",100],["vChords","Chords",100]].map(([k,l,mx])=>
   `<label class="ctl mixrow" for="${k}"><span>${l}</span><input type="range" id="${k}" min="0" max="${mx}" step="5" value="${Math.round((S[k]!=null?S[k]:0)*100)}"><b id="${k}V">${Math.round((S[k]!=null?S[k]:0)*100)}</b></label>`).join("");}
@@ -1878,7 +1892,7 @@ function setupView(){
     <details class="more"><summary>⚙️ Settings, mix and sync</summary>
     <div class="two">
       <div><div class="settings">
-        <label class="ctl" for="key">Key <select id="key">${KEYS.map(([k,pc])=>`<option value="${pc}"${pc===S.keyPc?" selected":""}>${k}</option>`).join("")}</select></label>
+        <label class="ctl" for="key">Key <select id="key"><option value="r"${keyRand()?" selected":""}>Random: a new key each pattern</option>${KEYS.map(([k,pc])=>`<option value="${pc}"${!keyRand()&&pc===S.keyPc?" selected":""}>Always ${k}</option>`).join("")}</select></label>
         <label class="ctl tempo" for="tempo">Tempo <input type="range" id="tempo" min="20" max="200" step="1" value="${curTempo}"> <b id="tempoV">${curTempo}</b> bpm</label>
         <p class="tnote" id="tnote"></p>
         ${[["drums","Drums"],["click","Metronome (when drums are off)"],["loop","Loop"],["climb",`Climb the tempo: ${CSTEP} bpm faster each time round, up to ${CW} bpm above the start`],["countin","Count-in"],["chords","Backing chords"]].map(([k,l])=>`<label class="chk" for="${k}"><input type="checkbox" id="${k}"${S[k]?" checked":""}> ${l}</label>`).join("")}
@@ -1928,7 +1942,7 @@ function boxView(){
   const t=today.time&&today.time.box;
   return `<section class="card">
     <div class="num">Warm-up · The box${t?` · practised ${fmtMin(t)}`:""}</div>
-    <h2>${today.scale==="major"?posLabel(today):`${NOTE[S.keyPc]} ${parentMajor().name} scale, then ${parentMajor().name} pentatonic`}</h2>
+    <h2>${today.scale==="major"?posLabel(today):`${NOTE[kp()]} ${parentMajor().name} scale, then ${parentMajor().name} pentatonic`}</h2>
     <p class="lead">${txt} Play it up and down with the playback until it's under your fingers, then move on.</p>
     <p id="posWhy" hidden></p>
     <div id="fretboard" class="board"></div>
@@ -1936,12 +1950,12 @@ function boxView(){
       return `<h3 class="tabh">1 · ${NOTE[P.tonic]} ${P.name} scale, ${shapeName(today.position)}, as tab</h3>
     <p class="tnote">Played first. The full ${P.name} scale from its root ${NOTE[P.tonic]} up to the top, down to the bottom, and back up to ${NOTE[P.tonic]}. Orange numbers are ${NOTE[P.tonic]}.</p>
     <div class="tabscroll"><div class="tab">${tabHTML(B,"pm")}</div></div>`;})()}
-    <h3 class="tabh">${today.scale==="major"?"The box as tab":`2 · ${NOTE[S.keyPc]} ${SCALES[today.scale].name}, ${shapeName(today.position)}, as tab`}</h3>
-    <p class="tnote">${today.scale==="major"?"":`Played second, then the loop goes back to the full scale. Orange numbers are ${NOTE[S.keyPc]}. `}From the root up to the top of the shape, down to the bottom, and back up to the root.</p>
+    <h3 class="tabh">${today.scale==="major"?"The box as tab":`2 · ${NOTE[kp()]} ${SCALES[today.scale].name}, ${shapeName(today.position)}, as tab`}</h3>
+    <p class="tnote">${today.scale==="major"?"":`Played second, then the loop goes back to the full scale. Orange numbers are ${NOTE[kp()]}. `}From the root up to the top of the shape, down to the bottom, and back up to the root.</p>
     <div class="tabscroll"><div class="tab">${(()=>{const B=posEvents(true);if(B.ev.length&&B.ev[B.ev.length-1].rest){B.ev.pop();const l=B.ev[B.ev.length-1];B.total=Math.ceil((l.b+l.d)/4-1e-6)*4;}return tabHTML(B,"pos");})()}</div></div>
     ${groovePanel("pos",grooveOf("pos"))}
     <div class="lblsw" role="group" aria-label="Diagram labels"><span>Show</span><button type="button" class="seg" data-labels="fingers" aria-pressed="${S.labels!=="degrees"}">Fingers</button><button type="button" class="seg" data-labels="degrees" aria-pressed="${S.labels==="degrees"}">Scale degrees</button></div>
-    <div class="legend"><span><i class="dot sq" style="background:var(--root)"></i>${today.scale==="minpent"?NOTE[S.keyPc]+" minor root":"Root"}</span>${today.scale==="minpent"?`<span><i class="dot sq" style="background:var(--steel)"></i>${NOTE[(S.keyPc+3)%12]} major root, the shape's usual anchor</span>`:""}<span><i class="dot" style="background:var(--steel)"></i>Other scale notes</span><span id="lgExtra" hidden><i class="dot ring"></i>Scale notes the pentatonic leaves out</span><span>Fret numbers below the diagram</span></div>
+    <div class="legend"><span><i class="dot sq" style="background:var(--root)"></i>${today.scale==="minpent"?NOTE[kp()]+" minor root":"Root"}</span>${today.scale==="minpent"?`<span><i class="dot sq" style="background:var(--steel)"></i>${NOTE[(kp()+3)%12]} major root, the shape's usual anchor</span>`:""}<span><i class="dot" style="background:var(--steel)"></i>Other scale notes</span><span id="lgExtra" hidden><i class="dot ring"></i>Scale notes the pentatonic leaves out</span><span>Fret numbers below the diagram</span></div>
     <div class="posbtn btns"><span id="posPlay" hidden></span>${testBtn("pos")}</div>
     ${testPanel("pos","box")}
     ${navHTML("setup",today.boxDone?`<button type="button" class="play big" data-go="0">Next: exercise 1 ▸</button>`:`${gateOk("box")?"":`<span class="tnote">Score ${S.pass}% to unlock</span>`}<button type="button" class="play big donego" data-boxdone="1"${gateOk("box")?"":" disabled"}>✓ Box done, next ▸</button>`)}
@@ -1970,7 +1984,7 @@ function summaryView(){
       <tr><td class="n">–</td><td>The box<div class="sub">${SCALES[today.scale].name} · 🥁 ${GROOVES[grooveOf("pos")].n}</div></td><td class="n">${fmtMin(today.time&&today.time.box)}</td></tr>${rows}</tbody></table>
     <h3>Your stage</h3>
     ${stageHTML()}
-    ${nx?`<div class="nextp"><div><div class="num">Next session</div><b>${nx.tempo!=null?nx.tempo+" bpm":"Your tempo"} · ${NOTE[S.keyPc]} ${SCALES[nx.scale].name}, ${shapeName(nx.position)}</b></div>
+    ${nx?`<div class="nextp"><div><div class="num">Next session</div><b>${nx.tempo!=null?nx.tempo+" bpm":"Your tempo"} · ${NOTE[kp()]} ${SCALES[nx.scale].name}, ${shapeName(nx.position)}</b></div>
       <button type="button" class="play big" data-newsession="1">Start the next session ▸</button></div>`:""}
     <div class="row" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="play" data-pdf="${today.id}">📄 Revision sheet (PDF)</button><span class="tnote">One page with this session's five exercises and their tab, to revise from later.</span></div>
     <details class="more"><summary>Recent sessions</summary>${histHTML()}</details>
@@ -2018,7 +2032,7 @@ class MiniPDF{
 const pdfText=t=>String(t).replace(/<[^>]+>/g,"").replace(/♭/g,"b").replace(/♯/g,"#").replace(/[–—]/g,"-").replace(/·/g,"-").replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[^\x20-\x7E]/g,"");
 function sessionEvents(sess,it){ // build an exercise's notes as they were in that session
   const keep={today,posData};
-  try{today=sess;posData=positionNotes(sess.scale,S.keyPc,sess.position);
+  try{today=sess;posData=positionNotes(sess.scale,kp(),sess.position);
     const E=it.k==="p"?patEvents(it):it.k==="v"?vocEvents(it.i):it.k==="m"?melEvents(it.i):seqEvents(it);
     return {E,pos:posData,notes:E.ev.map(e=>e.rest?null:tabNote(e))};}
   finally{today=keep.today;posData=keep.posData;}
@@ -2028,10 +2042,10 @@ async function sessionPDF(id){
   const doc=new MiniPDF(),W=210,M=12;
   const done5=Object.values(sessions).filter(x=>x.done.length===5).sort((a,b)=>a.started<b.started?-1:1),num=done5.indexOf(sess)+1;
   const fin=Object.values(sess.doneAt||{}).sort().pop()||sess.started.slice(0,10);
-  const scName=`${NOTE[S.keyPc]} ${SCALES[sess.scale].name}, ${shapeName(sess.position)}`;
+  const scName=`${NOTE[kp()]} ${SCALES[sess.scale].name}, ${shapeName(sess.position)}`;
   doc.setFont("helvetica","bold");doc.setFontSize(15);doc.setTextColor(23,32,51);doc.text("Guitar Studio - Melodic Lead: revision sheet",M,15);
   doc.setFont("helvetica","normal");doc.setFontSize(9.5);doc.setTextColor(105,115,134);
-  const pos0=positionNotes(sess.scale,S.keyPc,sess.position),fr=pos0.notes.map(n=>n.f);
+  const pos0=positionNotes(sess.scale,kp(),sess.position),fr=pos0.notes.map(n=>n.f);
   doc.text(pdfText(`Session ${num||""} - completed ${fin} - ${scName} (frets ${Math.min(...fr)}-${Math.max(...fr)}) - ${sess.tempo||""} bpm`),M,21);
   doc.setDrawColor(124,58,237);doc.setLineWidth(.6);doc.line(M,24,W-M,24);
   let y=30;
@@ -2091,22 +2105,24 @@ function renderStepper(){
   const lbl=v=>v==="setup"?"Setup":isBox(v)?(boxJ(v)<5?"Maj ":"Min ")+CAGED[CSH[2*boxJ(v)].p-1].n:v==="summary"?"Summary":String(v+1);
   const st=v=>v==="setup"?(view!=="setup"):isBox(v)?boxOk(boxJ(v)):v==="summary"?false:itemDone(v);
   document.getElementById("stepper").innerHTML=STEPS.map(v=>{const on=view===v,ok=unlocked(v);
-    const title=typeof v==="number"?`${v+1}. ${itemName(today.items[v])}`:isBox(v)?`${boxLab(boxJ(v))} · warm-up`:lbl(v);
+    const title=typeof v==="number"?`${v+1}. ${exLab(v)}`:isBox(v)?`${keyLab(boxJ(v))} · warm-up`:lbl(v);
     return `${typeof v==="number"?'<i class="sep sm"></i>':isBox(v)?'<i class="sep"></i>':v==="summary"?'<i class="sep"></i>':""}<button type="button" class="stp${isBox(v)?" bx":""}${on?" cur":""}${st(v)?" ok":""}" ${ok?`data-go="${v}"`:"disabled"} title="${title}" aria-current="${on?"step":"false"}">${st(v)&&!on&&v!=="setup"?"✓":lbl(v)}</button>`;}).join("");
 }
 function renderCtx(){
   const c=document.getElementById("ctx");if(view==="setup"||view==="summary"||view==="write"){c.hidden=true;return;}
   c.hidden=false;const p=curPat(),sh=typeof view==="number"?CSH[view]:null;
-  c.innerHTML=`<span>${escH(p?p.name:"")} · <b>${curTempo} bpm</b> · ${sh?shLab(sh):boxLab(boxJ(view))+" · warm-up"}</span>
+  c.innerHTML=`<span>${escH(p?p.name:"")} · <b>${curTempo} bpm</b> · ${sh?exLab(view):keyLab(boxJ(view))+" · warm-up"}</span>
     <span class="cx">${S.click?"Metronome on":"Metronome off"} · <button type="button" class="linkb" data-go="setup">Settings</button>${pageDone()?` <button type="button" class="ctxdone" data-mdone="1">✓ Done</button>`:""}</span>`;
 }
 function resetTempo(){curTempo=today.tempo!=null?today.tempo:(S.tempo||72);}
 function render(){
   stop();
   {const C=course();if(C.cur&&(today.free||(today.kind==="own"&&!today.finished&&(today.pid!==C.cur.id||today.tempo!==C.T)))){ensureToday();resetTempo();if(view!=="write")view="setup";}}
-  if(isBox(view)){const sh=CSH[2*boxJ(view)+1];today.scale=sh.sc;today.position=sh.p;}
-  posData=positionNotes(today.scale,S.keyPc,today.position);
   if(!unlocked(view))view="setup";
+  stepKey=null;if(isBox(view)||typeof view==="number")stepKey=keyAt(today);
+  else if(view==="write"&&!W.editId&&!course().canAdd){const q=crNow();if(q)stepKey=keyAt(sessions[ownId(q.p,q.C.T)]);}
+  if(isBox(view)){const sh=CSH[2*boxJ(view)+1];today.scale=sh.sc;today.position=sh.p;}
+  posData=positionNotes(today.scale,kp(),today.position);
   WA=null;if(view==="write"){const A=wA();if(A.ok)posData=A.P;const C=course();curTempo=C.T||160;}
   const v=document.getElementById("view");
   v.innerHTML=view==="write"?writeView():view==="setup"?ownSetupView():isBox(view)?ownBoxView():view==="summary"?ownSummaryView():ownItemView(view);
@@ -2127,7 +2143,7 @@ const IVL={0:"1",1:"♭2",2:"2",3:"♭3",4:"3",5:"4",6:"♭5",7:"5",8:"♭6",9:"
 function parentMajor(){ // the full seven-note scale on the same root (major or natural minor) that a pentatonic box comes from
   if(today.scale==="major")return null;
   const minor=today.scale==="minpent";
-  return {tonic:S.keyPc,name:minor?"minor":"major",notes:cagedNotes(parentTonic(today.scale,S.keyPc),today.position).map(n=>({...n,lab:IVL[((n.m-S.keyPc)%12+12)%12]}))};
+  return {tonic:kp(),name:minor?"minor":"major",notes:cagedNotes(parentTonic(today.scale,kp()),today.position).map(n=>({...n,lab:IVL[((n.m-kp())%12+12)%12]}))};
 }
 function renderBoard(){
   const sc=SCALES[today.scale],par=parentMajor(),pm=new Set(posData.notes.map(n=>n.m));
@@ -2143,14 +2159,14 @@ function renderBoard(){
     const shape=root?`<rect x="${x-11}" y="${y-11}" width="22" height="22" rx="3"/>`:`<circle cx="${x}" cy="${y}" r="11"/>`;
     return `<g class="dt ${cls}" data-sf="${n.s}-${n.f}">${shape}<text x="${x}" y="${y+4}" text-anchor="middle" font-family="JetBrains Mono,monospace" font-size="${String(label).length>1?10:11}" font-weight="700">${label}</text></g>`;};
   extra.forEach(n=>{s+=dot(n,fing?n.fg:n.lab,"ex",false);});
-  const mp=today.scale==="minpent"?(S.keyPc+3)%12:-1;
+  const mp=today.scale==="minpent"?(kp()+3)%12:-1;
   posData.notes.forEach(n=>{s+=dot(n,fing?n.fg:sc.lab[n.deg],n.deg===0?"rt":"sd",n.deg===0||n.m%12===mp);});
   document.getElementById("fretboard").innerHTML=s+"</svg>";
   const pb=document.getElementById("posPlay"),why=document.getElementById("posWhy"),lg=document.getElementById("lgExtra");
   pb.dataset.idle=par?`${par.name} scale, then ${par.name} pentatonic`:"the box";updateNowbar();
   lg.hidden=!par;
   why.hidden=!par;
-  if(par){const kn=NOTE[S.keyPc];
+  if(par){const kn=NOTE[kp()];
     why.textContent=`${kn} ${par.name} pentatonic is the ${kn} ${par.name} scale with the ${par.name==="major"?"4 and 7":"2 and ♭6"} left out. The playback runs the full scale from its root ${kn} and back, then the pentatonic from ${kn} and back, in the same frets.`;}
 }
 function rootRun(notes,rootPc){ // root -> top of the shape -> bottom of the shape -> back up to the root
@@ -2161,7 +2177,7 @@ function rootRun(notes,rootPc){ // root -> top of the shape -> bottom of the sha
   return idx.map(i=>notes[i]);
 }
 function posEvents(boxOnly){ // boxOnly: true = just the box, "major" = just the full scale
-  const par=parentMajor(),key=S.keyPc;
+  const par=parentMajor(),key=kp();
   const phases=par&&boxOnly==="major"?[[par.notes,par.tonic,1]]:par&&!boxOnly?[[par.notes,par.tonic,1],[posData.notes,key,0]]:[[posData.notes,key,0]],ev=[];let t=0;
   phases.forEach(([ns,rpc,maj])=>{const run=rootRun(ns,rpc);let j=0;
     run.forEach((n,i)=>{const last=i===run.length-1,first=i===0,d=last?1:.5;
@@ -2210,7 +2226,7 @@ function click(t,a){ // wood-block style click: two tones plus a tick of noise
   const s=ctx.createBufferSource();s.buffer=noiseBuf();const fl=ctx.createBiquadFilter();fl.type="bandpass";fl.frequency.value=3000;const g=ctx.createGain();
   g.gain.setValueAtTime(0.4*V,t);g.gain.exponentialRampToValueAtTime(0.0001,t+0.012);s.connect(fl).connect(g).connect(out);s.start(t,Math.random()*0.5);s.stop(t+0.02);}
 function chord(root,q,t,dur){
-  const pc=(S.keyPc+root)%12,out=ctx.createGain(),lp=ctx.createBiquadFilter();lp.type="lowpass";lp.frequency.value=1400;
+  const pc=(kp()+root)%12,out=ctx.createGain(),lp=ctx.createBiquadFilter();lp.type="lowpass";lp.frequency.value=1400;
   const cv=S.vChords!=null?S.vChords:0.35;out.gain.setValueAtTime(0,t);out.gain.linearRampToValueAtTime(Math.max(0.0001,cv),t+.04);out.gain.setTargetAtTime(0,t+dur-.08,.06);
   lp.connect(out).connect(outNode());
   const mids=QINT[q].map(i=>{let m=48+((pc+i)%12);if(m<52)m+=12;return m;}),bass=36+pc;
@@ -2376,7 +2392,7 @@ function setNowbar(){
   const bp=document.getElementById("nbBpm");if(bp){bp.hidden=!m&&!play;bp.textContent=bpmTxt();}
   const dn=document.getElementById("nbDone");if(dn)dn.hidden=!play||!pageDone();
   const sel=m&&m!=="pos"&&typeof barSel!=="undefined"?barSel[selKey(m)]:null,pp=document.getElementById("posPlay");
-  const what=m==="pos"?(pp&&pp.dataset.idle?pp.dataset.idle[0].toUpperCase()+pp.dataset.idle.slice(1):"The box"):m==="cr"?(()=>{const r=crNow();return r?`${r.p.name} · ${shLab(r.sh)} · ${curTempo} bpm`:"";})():m==="w"?`Your pattern${W.name?" · "+W.name:""}${sel?(sel.a===sel.b?` · bar ${sel.a+1}`:` · bars ${sel.a+1}–${sel.b+1}`):""}`:m?`${Number(m.slice(1))+1}. ${shLab(CSH[Number(m.slice(1))])}${sel?(sel.a===sel.b?` · bar ${sel.a+1}`:` · bars ${sel.a+1}–${sel.b+1}`):""}`:"";
+  const what=m==="pos"?(pp&&pp.dataset.idle?pp.dataset.idle[0].toUpperCase()+pp.dataset.idle.slice(1):"The box"):m==="cr"?(()=>{const r=crNow();return r?`${r.p.name} · ${exLab(CSH.indexOf(r.sh))} · ${curTempo} bpm`:"";})():m==="w"?`Your pattern${W.name?" · "+W.name:""}${sel?(sel.a===sel.b?` · bar ${sel.a+1}`:` · bars ${sel.a+1}–${sel.b+1}`):""}`:m?`${Number(m.slice(1))+1}. ${exLab(Number(m.slice(1)))}${sel?(sel.a===sel.b?` · bar ${sel.a+1}`:` · bars ${sel.a+1}–${sel.b+1}`):""}`:"";
   if(!play)document.getElementById("nbInfo").textContent=pz?`Paused · ${paused.bar!=null?"bar "+(paused.bar+1):"your bars"}`:what;
   const a=document.getElementById("nbvDrums"),b=document.getElementById("nbvNotes");if(a)a.value=Math.round((S.vDrums||0)*100);if(b)b.value=Math.round((S.vNotes||0)*100);
   if(play){document.getElementById("nbInfo").textContent=play.test?"Listening to you…":play.ro==="groove"?"Drums only":play.ro?"Rhythm / chords only":play.bars?(play.bars.a===play.bars.b?`Looping bar ${play.bars.a+1}`:`Looping bars ${play.bars.a+1}–${play.bars.b+1}`):"Playing "+(m==="cr"||m==="w"?what:what.toLowerCase());}
@@ -2726,7 +2742,7 @@ async function wizSound(){
   if(st.k==="nomic"){if(L.stream)stopListening();S.audioMode="keep";}
   else{S.audioMode=st.k;if(st.k==="restart")restartOut();if(!await ensureListening()){wizShow(L.error);return;}await new Promise(r=>setTimeout(r,700));}
   audioCtx();try{await ctx.resume();}catch(e){}
-  const t=ctx.currentTime+0.2,base=48+S.keyPc;click(t,true);[0,4,7].forEach((iv,i)=>note(base+12+iv,t+0.5+i*0.45,0.55,0.8));
+  const t=ctx.currentTime+0.2,base=48+kp();click(t,true);[0,4,7].forEach((iv,i)=>note(base+12+iv,t+0.5+i*0.45,0.55,0.8));
 }
 function diagText(){return ["UA: "+navigator.userAgent,"sound: "+(ctx?`${ctx.state} ${ctx.sampleRate}Hz base ${(ctx.baseLatency||0).toFixed(3)} out ${(ctx.outputLatency||0).toFixed(3)}`:"none"),
   "mic: "+(L.stream?"on":"off")+" "+(L.label||"-")+(L.ctx?" "+L.ctx.sampleRate+"Hz":""),"mics: "+L.devices.map(d=>d.label||"?").join(" | "),
@@ -2945,7 +2961,7 @@ document.addEventListener("click",e=>{
 document.addEventListener("change",e=>{
   const t=e.target;
   if(view==="write"&&wHandleChange(t))return;
-  if(t.id==="key"){S.keyPc=Number(t.value);persistSettings();render();}
+  if(t.id==="key"){S.keyRand=t.value==="r";if(!S.keyRand)S.keyPc=Number(t.value);persistSettings();render();}
   else if(["click","loop","climb","countin","chords","guide","hearNotes","drums","myTone"].includes(t.id)){S[t.id]=t.checked;persistSettings();if(t.id==="climb"||t.id==="loop")setTimeout(render,0);}
   else if(t.id==="listen"||t.id==="mlScore"){S.mlScore=t.checked;persistSettings();render();}
   else if(t.id==="pass"){S.pass=Number(t.value);persistSettings();}
