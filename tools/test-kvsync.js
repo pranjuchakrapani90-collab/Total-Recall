@@ -24,4 +24,13 @@ function device(){const map=new Map();function Storage(){}Storage.prototype={set
   const n=server.puts;await A.sync();await B.sync();ok(server.puts===n,'nothing changed, nothing uploaded');
   o=get(b,'pos-tasks');o.t5.title='newer';b.ls.setItem('pos-tasks',J(o));await B.sync();await A.sync();ok(get(a,'pos-tasks').t5.title==='newer','an ordinary edit still travels');
   if(OLD){const c=device();c.ls.setItem('totalRecallSyncCode_v1','c');const C=c.open(OLD);await C.sync();let used=0;c.map.forEach(v=>used+=v.length);c.ls.setItem('filler','y'.repeat(c.ls.quota-used-5));const C2=c.open(NEW);await C2.sync();let u2=0;c.map.forEach(v=>u2+=v.length);ok(c.map.get('kvsync-meta-v2')&&u2<used+c.map.get('filler').length-500000,'a completely full device frees space and keeps its data ('+Object.keys(get(c,'pos-tasks')).length+' tasks)');}
+  /* 30 Dec 2026: a phone whose storage is full must never undo the other phone's newer tasks */
+  for(const room of [1000,9000,10180]){server.blob=null;const p=device(),q=device();for(const d of [p,q])d.ls.setItem('totalRecallSyncCode_v1','c');const P=p.open(NEW),Q=q.open(NEW),t={};
+    for(let i=0;i<300;i++)t['t'+i]=J({ti:'task '+i,c:'x'.repeat(500)});p.ls.setItem('pos-tasks',J({t}));await P.sync();await Q.sync();
+    let used=0;q.map.forEach(v=>used+=v.length);q.ls.setItem('filler','y'.repeat(q.ls.quota-used-room));
+    const n=get(p,'pos-tasks');for(let i=0;i<3;i++)n.t['new'+i]=J({ti:'NEW '+i,c:'z'.repeat(2500)});n.t.t5=J({ti:'edited '+'q'.repeat(3000)});p.ls.setItem('pos-tasks',J(n));await P.sync();
+    const m=get(q,'pos-tasks');m.t.t9=J({ti:'q9'});q.ls.setItem('pos-tasks',J(m));
+    await Q.sync();await Q.sync();await P.sync();await Q.sync();await P.sync();const r=get(p,'pos-tasks').t;
+    ok('new0' in r&&'new2' in r&&/edited/.test(r.t5)&&/q9/.test(r.t9),'full phone ('+room+' characters free): new tasks and edits survive, and its own edit still travels');
+    q.ls.removeItem('filler');await Q.sync();ok(J(get(q,'pos-tasks'))===J(get(p,'pos-tasks')),'  and it catches up once it has room');}
   console.log(bad?bad+' FAILED':'all passed');process.exit(bad?1:0);})();

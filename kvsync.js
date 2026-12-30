@@ -51,23 +51,39 @@ function meta(){var m={snap:{},prev:{},t:{}};
       origSet.call(ls,META1,'{"snap":{},"t":"moved"}');
       try{origSet.call(ls,META,small);}catch(e){origSet.call(ls,META1,old);}}}catch(e){}
   return m;}
-function saveMeta(m){try{origSet.call(ls,META,pack(m));}catch(e){console.warn("Pranju OS sync: storage is full on this device",e&&e.message);}}
+function saveMeta(m){try{origSet.call(ls,META,pack(m));return true;}catch(e){console.warn("Pranju OS sync: storage is full on this device",e&&e.message);return false;}}
 /* note what changed on this device since last time */
 function stamp(m){var now=Date.now(),ks=allKeys();ks.forEach(function(k){var cur=flat(ls.getItem(k)),prev=m.prev[k]||{},t=m.t[k]=m.t[k]||{};
   Object.keys(cur).forEach(function(p){if(!(p in prev)||prev[p]!==fp(cur[p]))t[p]=now;});
   Object.keys(prev).forEach(function(p){if(!(p in cur))t[p]=now;});
   m.snap[k]=cur;});
   Object.keys(m.prev).forEach(function(k){if(ks.indexOf(k)<0){var t=m.t[k]=m.t[k]||{};Object.keys(m.prev[k]).forEach(function(p){t[p]=now;});m.snap[k]={};}});}
-function payload(m){var o={};Object.keys(m.t).forEach(function(k){o[k]={v:m.snap[k]||{},t:m.t[k]};});return {v:1,keys:o};}
-/* take the newer change leaf by leaf; returns the keys this device changed */
-function merge(m,R){var changed=[];Object.keys((R&&R.keys)||{}).forEach(function(k){if(!watched(k))return;
+function payload(m){var o={};Object.keys(m.t).forEach(function(k){o[k]=(m.up&&m.up[k])||{v:m.snap[k]||{},t:m.t[k]};});return {v:1,keys:o};}
+/* take the newer change leaf by leaf; returns the keys this device changed.
+   30 Dec 2026 fix: when this phone's storage is full, the merged copy can't be saved here. Its notes must then keep describing
+   what this phone really holds: they used to describe the merged copy, so on the next sync the old local copy looked like a
+   fresh edit and wiped the other phone's newer tasks everywhere. Now the merged copy still goes up (m.up), and this phone
+   takes it once it has room. */
+function merge(m,R){var changed=[];m.up={};m.undo={};m.full=false;Object.keys((R&&R.keys)||{}).forEach(function(k){if(!watched(k))return;
   var r=R.keys[k],rv=r.v||{},rt=r.t||{},lv=m.snap[k]||{},lt=m.t[k]||{},nv={},nt={},paths={};
   [lv,lt,rv,rt].forEach(function(x){Object.keys(x).forEach(function(p){paths[p]=1;});});
   Object.keys(paths).forEach(function(p){var useR=(rt[p]||0)>(lt[p]||0),src=useR?rv:lv;nt[p]=Math.max(rt[p]||0,lt[p]||0);if(p in src)nv[p]=src[p];});
-  var before=JSON.stringify(lv),after=JSON.stringify(nv);m.t[k]=nt;m.snap[k]=nv;
+  var before=JSON.stringify(lv),after=JSON.stringify(nv),raw=ls.getItem(k);m.up[k]={v:nv,t:nt};
   if(before!==after||JSON.stringify(flat(ls.getItem(k)))!==after){var val=unflat(nv);
-    try{if(val===null)origRemove.call(ls,k);else origSet.call(ls,k,val);}catch(e){}changed.push(k);}});
+    try{if(val===null)origRemove.call(ls,k);else origSet.call(ls,k,val);}catch(e){m.full=true;return;}
+    m.undo[k]={raw:raw,v:lv,t:lt};changed.push(k);}
+  m.t[k]=nt;m.snap[k]=nv;});
   return changed;}
+/* the values were saved but the notes about them were not: put the old values back, so the two always agree */
+function rollback(m){Object.keys(m.undo||{}).forEach(function(k){var u=m.undo[k];
+  try{if(u.raw===null)origRemove.call(ls,k);else origSet.call(ls,k,u.raw);m.t[k]=u.t;m.snap[k]=u.v;}catch(e){}});m.undo={};m.full=true;}
+/* say so on screen: until there is room, this phone shows older data */
+function fullNote(on){var b=document.getElementById("kvsync-full");if(!on){if(b)b.remove();return;}if(b||!document.body)return;
+  b=document.createElement("button");b.id="kvsync-full";b.type="button";b.textContent="This phone's storage is full · not showing newest changes · tap for details";
+  b.style.cssText="position:fixed;left:12px;right:12px;bottom:66px;z-index:99999;border:0;border-radius:14px;padding:11px 16px;background:#991b1b;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 6px 20px #0004";
+  b.onclick=function(){var a=[];for(var i=0;i<ls.length;i++){var k=ls.key(i);a.push([k,(ls.getItem(k)||"").length]);}a.sort(function(x,y){return y[1]-x[1];});
+    alert("Pranju OS can keep about 5 MB on this phone and it is full. Nothing is lost: your other device and Drive have the newest copy.\n\nBiggest items:\n"+a.slice(0,6).map(function(x){return x[0]+" – "+(x[1]/1048576).toFixed(2)+" MB";}).join("\n")+"\n\nSend Claude a screenshot of this.");};
+  document.body.appendChild(b);}
 
 /* ---- the same encryption every section uses: AES-GCM with SHA-256(code + slot) ---- */
 var b64=function(a){var u=new Uint8Array(a),s="";for(var i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s);};
@@ -94,7 +110,8 @@ async function sync(){var c=code();if(!c)return [];
        stamp + merge + write run in one synchronous block, so nothing can slip in between. */
     m=meta();stamp(m);
     if(R)changed=merge(m,R);
-    saveMeta(m);lastPull=Date.now();
+    if(!saveMeta(m)&&R){rollback(m);changed=[];saveMeta(m);}
+    fullNote(!!m.full);lastPull=Date.now();
     var mine=payload(m);
     if(!R||JSON.stringify(canon(mine))!==JSON.stringify(canon(R))){
       var w=await fetch(url(),{method:"PUT",headers:h,body:await enc(mine,c),cache:"no-store"});if(!w.ok)throw new Error("upload HTTP "+w.status);}
