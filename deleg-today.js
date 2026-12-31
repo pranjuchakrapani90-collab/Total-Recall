@@ -16,11 +16,6 @@ function load(){var d={};try{d=JSON.parse(localStorage.getItem(KEY)||"{}")||{}}c
   if(!d.prefs.hidSam){d.prefs.hidSam=1;Object.keys(d.people).forEach(function(id){var p=d.people[id];if(p.hid===undefined&&/\b(junai|mousum|mausum|moushum)\b/i.test(p.name||""))p.hid=1});}
   return d;}
 function save(D){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}}
-function shortKw(title){
-  var STOP={};"A AN THE TO OF FOR AND OR IN ON AT BY FROM WITH REG REGARDING ABOUT RE PLEASE PLS KINDLY IS ARE BE INTO THIS THAT".split(" ").forEach(function(w){STOP[w]=1});
-  var WORD={};"PAY NEW OLD GET SET PUT BUY FIX RUN CAR BOX DAY ALL ONE TWO OUT OFF END MAP BAG FEE TAX SEE ASK USE ADD CUT TOP LOW HIGH BIG RED DUE NOT YET SEND CALL".split(" ").forEach(function(w){WORD[w]=1});
-  var w=String(title||"").replace(/[^\w\s\/&.\-]/g," ").split(/\s+/).filter(Boolean),k=w.filter(function(x){return !STOP[x.toUpperCase()]});if(!k.length)k=w;
-  return k.slice(0,3).map(function(x){return /\d/.test(x)||(x.length<=3&&x===x.toUpperCase()&&!WORD[x])?x:x.charAt(0).toUpperCase()+x.slice(1).toLowerCase()}).join(" ");}
 function people(D){return Object.keys(D.people).map(function(id){var p=D.people[id];return {id:id,name:p.name,g:p.g,u:p.u||0,off:!!(p.ret||p.hid)}})
   .sort(function(a,b){return (b.u-a.u)||a.name.localeCompare(b.name)});}
 /* pending = not "done today, continues" (a.d is today) and not "done & dusted" (a.s fin); pushed and later tasks still count */
@@ -53,14 +48,12 @@ document.head.appendChild(css);
 
 var box=document.createElement("div");box.className="dlg hidden";box.id="dlgRow";
 var flash=$("flash");if(flash&&flash.parentNode)flash.parentNode.insertBefore(box,flash.nextSibling);
-var adding=false,kwFor=null;
+var adding=false;
 
 function paint(){var c=current();if(!c){box.classList.add("hidden");return}
   box.classList.remove("hidden");var D=load(),t=c.task,a=D.assign[t.id],who=a&&D.people[a.p];
-  var kw=a?a.k:(kwFor&&kwFor.id===t.id?kwFor.v:shortKw(t.title));
   box.innerHTML='<div class="dx"><button type="button" class="dn" data-dx="done">✓ Mark done</button><button type="button" class="dl" data-dx="del">🗑 Delete</button></div>'+
     '<div class="dh"><b>Delegate to</b><span class="now">'+(who?"→ "+esc(who.name):"")+'</span><a href="delegation.html">Delegation ▸</a></div>'+
-    '<input id="dlgKw" maxlength="40" placeholder="Keyword for the card" value="'+esc(kw)+'" aria-label="Keyword for the card">'+
     (function(){var off=people(D).filter(function(p){return p.off&&!(a&&a.p===p.id)}).length;return off?'<input id="dlgQ" type="search" class="dq" autocomplete="off" placeholder="Search a name — '+off+' more hidden (Samaguri etc.)" aria-label="Search people">':""})()+
     '<div class="pp">'+people(D).map(function(p){var g=(GROUPS[p.g]||GROUPS.other).c,n=pending(D,p.id),h=p.off&&!(a&&a.p===p.id);
       return '<button type="button" class="pc'+(a&&a.p===p.id?" on":"")+'" data-dp="'+esc(p.id)+'" data-n="'+esc(String(p.name).toLowerCase())+'" data-h="'+(h?1:0)+'"'+(h?" hidden":"")+' style="--g:'+g+'"><i></i>'+esc(p.name)+(n?"<small>"+n+"</small>":"")+"</button>"}).join("")+
@@ -68,9 +61,6 @@ function paint(){var c=current();if(!c){box.classList.add("hidden");return}
     (adding?'<div class="nw"><input id="dlgName" placeholder="Name" autocomplete="off"><select id="dlgGrp"><option value="office">Office</option><option value="family">Family</option><option value="other">Other</option></select><button type="button" id="dlgGo">Add</button></div>':"");
   var q=$("dlgQ");if(q){q.oninput=function(){var v=q.value.trim().toLowerCase();box.querySelectorAll("[data-dp]").forEach(function(b){b.hidden=v?b.dataset.n.indexOf(v)<0:b.dataset.h==="1"})};q.onclick=function(e){e.stopPropagation()}}
   box.querySelectorAll("[data-dx]").forEach(function(b){b.onclick=function(e){e.stopPropagation();finish(t,b.dataset.dx)}});
-  var kwEl=$("dlgKw");
-  kwEl.oninput=function(){kwFor={id:t.id,v:kwEl.value}};
-  kwEl.onchange=function(){var D2=load(),a2=D2.assign[t.id];if(a2){a2.k=kwEl.value.trim()||shortKw(t.title);save(D2)}};
   box.querySelectorAll("[data-dp]").forEach(function(b){b.onclick=function(e){e.stopPropagation();give(t,c.tag,b.dataset.dp)}});
   box.querySelector("[data-dadd]").onclick=function(e){e.stopPropagation();adding=!adding;paint();if(adding){var n=$("dlgName");if(n)n.focus()}};
   var go=$("dlgGo");if(go){var add=function(){var name=$("dlgName").value.trim();if(!name)return;var D3=load(),ex=null;
@@ -79,9 +69,9 @@ function paint(){var c=current();if(!c){box.classList.add("hidden");return}
       save(D3);adding=false;give(t,c.tag,id,true)};
     go.onclick=add;$("dlgName").onkeydown=function(e){if(e.key==="Enter")add()};}}
 /* tap a name: the task goes on that member's card; tap the same name again to take it back */
-function give(t,tag,pid,forceOn){var D=load(),a=D.assign[t.id],kwEl=$("dlgKw"),kw=(kwEl&&kwEl.value.trim())||shortKw(t.title);
+function give(t,tag,pid,forceOn){var D=load(),a=D.assign[t.id];
   if(a&&a.p===pid&&!forceOn){delete D.assign[t.id];toast("Taken back from "+D.people[pid].name)}
-  else{D.assign[t.id]={t:t.title,k:kw,p:pid,at:Date.now(),pr:tag||"",pj:t.projectId||""};D.people[pid].u=Date.now();toast("→ "+D.people[pid].name)}
+  else{D.assign[t.id]={t:t.title,p:pid,at:Date.now(),pr:tag||"",pj:t.projectId||""};D.people[pid].u=Date.now();toast("→ "+D.people[pid].name)}
   save(D);paint();summary();}
 /* Done / Delete straight from Task Recall (11 Dec 2026) — for tasks already done before delegation, or not needed at all.
    Done = a plain tick: a repeating task moves to its next date, a one-off task closes. Delete = Abandon (off every daily
